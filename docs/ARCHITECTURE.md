@@ -101,4 +101,4 @@ estimatePosition(trip, now, realtime, thresholds) → Position
 - `alwaysOnTop` ברמה `screen-saver`, יחד עם `setVisibleOnAllWorkspaces(..., { visibleOnFullScreen: true })`, כדי שהחלונית תופיע גם מעל אפליקציה במסך מלא.
 - החלון שקוף ובלי מסגרת. הגובה מתאים את עצמו לתוכן (`resize` דרך IPC).
 - `requestSingleInstanceLock()` דואג שהאפליקציה תרוץ בעותק אחד: הפעלה נוספת מציגה את החלון הקיים.
-- ב-Dock אין אייקון. האפליקציה זמינה דרך האייקון בשורת התפריטים: תמונת template (`apps/desktop/assets/trayTemplate*.png`), כך ש-macOS צובע אותה לפי צבע שורת התפריטים. לידה מוצגות הדקות לתחנה הבאה, ומתעדכנות כל 30 שניות.
+- ב-Dock אין אייקון. האפליקציה זמינה דרך האייקון בשורת התפריטים: תמונת template (`apps/desktop/assets/trayTemplate*.png`), כך ש-macOS צובע אותה לפי צבע שורת התפריטים. לידה מוצגות הדקות לפעולה הבאה של הנוסע (`nextAction`): יציאה, ירידה להחלפה, הרכבת הבאה או ירידה ביעד. אותו מספר מופיע גם בעיגול הממוזער. הן מתעדכנות כל 30 שניות.

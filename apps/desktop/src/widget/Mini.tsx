@@ -1,4 +1,4 @@
-import { estimatePosition, type EstimateOptions, type Realtime, type Trip } from '@rail/core';
+import { estimatePosition, nextAction, type EstimateOptions, type Realtime, type Trip } from '@rail/core';
 import { stationName } from '@rail/data';
 import { IconTrain } from './Icons';
 import { useLang, useT } from './i18n';
@@ -7,7 +7,8 @@ const MIN = 60_000;
 
 /**
  * The widget minimized: a small round train button that stays out of the way.
- * Shows the minutes to the next stop when a trip is followed. The ring around it drags the window;
+ * With a trip it shows the minutes to the passenger's next action: departure, getting off to change,
+ * the next train after a change, or getting off at the destination (not just the next stop). The ring around it drags the window;
  * a click on the button opens the full widget.
  */
 export function Mini({
@@ -31,17 +32,15 @@ export function Mini({
   if (trip) {
     const p = estimatePosition(trip, now, realtime, thresholds);
     conf = p.confidence === 'live' ? 'live' : p.confidence === 'estimated' ? 'est' : 'unc';
-    if (p.state !== 'arrived') {
-      const first = trip.legs[0];
-      const target = p.state === 'before' ? first.stops[0].departure! + (realtime.delays[first.trainNumber] ?? 0) * MIN : p.nextEta;
-      minutes = Math.max(0, Math.round((target - now) / MIN));
-      const s = p.state === 'before' ? first.stops[0] : trip.legs[p.next.leg].stops[p.next.stop];
-      const name = stationName(s.stationId, s.name, lang);
-      tip = p.state === 'before' ? t.toDeparture(name) : t.toStop(name);
-      tip = `${minutes} ${tip}`;
+    const a = nextAction(trip, p, realtime);
+    const st = trip.legs[a.at.leg].stops[a.at.stop];
+    const name = stationName(st.stationId, st.name, lang);
+    if (a.kind === 'arrived') {
+      tip = t.arrivedAt(name);
     } else {
-      const last = trip.legs.at(-1)!.stops.at(-1)!;
-      tip = t.arrivedAt(stationName(last.stationId, last.name, lang));
+      minutes = Math.max(0, Math.round((a.time - now) / MIN));
+      const label = { board: t.toDeparture, change: t.toChangeAt, nextTrain: t.toNextTrain, getOff: t.toGetOffAt }[a.kind](name);
+      tip = `${minutes} ${label}`;
     }
   }
   return (

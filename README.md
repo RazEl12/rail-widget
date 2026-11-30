@@ -42,9 +42,9 @@ npm start
 - **Delay:** "3 min late" or "On time". Times shown are the expected times, delay included.
 - **No signal?** The widget keeps estimating from the timetable and the last known delay, and shows how fresh its information is: green = up to date, orange = estimated, grey = uncertain (a range of stations instead of a point).
 - **Last route and favorites** are remembered; the search for your usual route is ready when you open the app.
-- **Menu bar:** a train icon with the minutes to the next stop, even when the widget is hidden.
+- **Menu bar:** a train icon with the minutes until you get off (or get off to change trains), even when the widget is hidden.
 - **Always on top**, including over full-screen apps and on every Space. Drag it anywhere.
-- **Minimize to a small train icon** <img src="docs/screenshots/07-mini.png" height="28" alt="Minimized widget"> that stays out of the way and shows the minutes to the next stop. Click it to open the widget; the minimize button next to × shrinks it again.
+- **Minimize to a small train icon** <img src="docs/screenshots/07-mini.png" height="28" alt="Minimized widget"> that stays out of the way and shows the minutes until your next action: departure, getting off to change trains, the next train, or getting off at your destination. Click it to open the widget; the minimize button next to × shrinks it again.
 
 | All stops | No signal for a while | Trip with a change |
 |:---:|:---:|:---:|
@@ -58,7 +58,7 @@ Screenshots are from the built-in demo (dark mode): real stations, sample times.
 1. In *Where to?* type a departure and a destination station and pick them from the list.
 2. Pick a train.
 3. The widget follows the train. *All stops* shows the full route; *Other trip* goes back to the picker.
-4. Minimize it with the button next to × in the header: it becomes a small round icon with the minutes to the next stop. Click the icon to open it again. Drag the ring around the icon to move it.
+4. Minimize it with the button next to × in the header: it becomes a small round icon with the minutes until you get off (or change trains). Click the icon to open it again. Drag the ring around the icon to move it.
 
 Switch language with the **עב / EN** button in the picker. The first time, the app follows your system language.
 

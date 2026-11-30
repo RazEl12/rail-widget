@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { estimatePosition, nextPollDelay, type Realtime, type Trip } from '@rail/core';
+import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 
@@ -70,12 +70,19 @@ function updateTrayTitle() {
   try {
     const now = Date.now();
     const p = estimatePosition(trip, now, state.realtime, state.thresholds);
-    if (p.state === 'arrived') return tray.setTitle('');
-    const target = p.state === 'before' ? trip.legs[0].stops[0].departure! + (state.realtime.delays[trip.legs[0].trainNumber] ?? 0) * 60_000 : p.nextEta;
-    const s = trip.legs[p.next.leg].stops[p.next.stop];
-    const name = stationName(s.stationId, s.name, lang);
-    const label = p.state === 'before' ? (lang === 'he' ? 'ליציאה' : 'to departure') : name;
-    tray.setTitle(` ${Math.max(0, Math.round((target - now) / 60_000))}′ ${label}`);
+    // Minutes to the passenger's next action (departure, getting off to change, next train, getting off).
+    const a = nextAction(trip, p, state.realtime);
+    if (a.kind === 'arrived') return tray.setTitle('');
+    const st = trip.legs[a.at.leg].stops[a.at.stop];
+    const name = stationName(st.stationId, st.name, lang);
+    const he = lang === 'he';
+    const label = {
+      board: he ? `ליציאה` : 'to departure',
+      change: he ? `להחלפה ב${name}` : `to change at ${name}`,
+      nextTrain: he ? `לרכבת הבאה` : 'to next train',
+      getOff: he ? `לירידה ב${name}` : `to ${name}`,
+    }[a.kind];
+    tray.setTitle(` ${Math.max(0, Math.round((a.time - now) / 60_000))}′ ${label}`);
   } catch {
     tray.setTitle('');
   }
