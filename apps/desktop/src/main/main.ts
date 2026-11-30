@@ -3,7 +3,17 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Realtime, Trip } from '@rail/core';
 import { FixtureSource, StrideSource, type StationInfo, type TripSource } from '@rail/data';
-import type { WidgetState } from '../shared';
+import type { Prefs, Route, WidgetState } from '../shared';
+
+// One copy only: starting the app again shows the running copy instead of opening a second one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+app.on('second-instance', () => {
+  win?.show();
+  win?.focus();
+});
 
 // Stride's data updates once a minute, so polling faster gains nothing.
 const POLL_MS = 60_000;
@@ -21,6 +31,16 @@ let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null }
 
 const dataFile = () => path.join(app.getPath('userData'), 'current-trip.json');
 const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
+const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
+
+async function readPrefs(): Promise<Prefs> {
+  return (await readJson<Prefs>(prefsFile())) ?? { favorites: [] };
+}
+async function writePrefs(p: Prefs) {
+  await fs.mkdir(app.getPath('userData'), { recursive: true });
+  await fs.writeFile(prefsFile(), JSON.stringify(p));
+}
+const sameRoute = (a: Route, b: Route) => a.from === b.from && a.to === b.to;
 
 async function readJson<T>(file: string): Promise<T | null> {
   try {
@@ -98,7 +118,7 @@ async function poll() {
     try {
       const rt: Realtime = await source.fetchRealtime(trip);
       if (state.trip === trip) {
-        state = { ...state, realtime: rt };
+        state = { ...state, realtime: rt, checkedAt: Date.now() };
         await saveState();
         send();
       }
@@ -127,12 +147,25 @@ ipcMain.handle('search', async (_e, from: string, to: string) => {
   const now = Date.now();
   return trips.filter((t) => (t.legs.at(-1)!.stops.at(-1)!.arrival ?? 0) > now);
 });
-ipcMain.handle('select-trip', async (_e, trip: Trip) => {
-  state = { trip, realtime: { delays: {}, fetchedAt: null }, thresholds };
+ipcMain.handle('select-trip', async (_e, chosen: Trip) => {
+  // Search returns trips with just origin and destination; fill in the stations between.
+  // hydrate keeps the trip id (the widget waits for that id), and returns the trip as-is if offline.
+  const trip = source.hydrate ? await source.hydrate(chosen) : chosen;
+  state = { trip, realtime: { delays: {}, fetchedAt: null }, thresholds, checkedAt: null };
   await saveState();
   send();
   void poll(); // get live data right away
 });
+ipcMain.handle('prefs', () => readPrefs());
+ipcMain.handle('save-last-route', async (_e, route: Route) => writePrefs({ ...(await readPrefs()), lastRoute: route }));
+ipcMain.handle('toggle-favorite', async (_e, route: Route) => {
+  const p = await readPrefs();
+  const exists = p.favorites.some((f) => sameRoute(f, route));
+  const next = { ...p, favorites: exists ? p.favorites.filter((f) => !sameRoute(f, route)) : [...p.favorites, route].slice(-6) };
+  await writePrefs(next);
+  return next;
+});
+ipcMain.on('quit', () => app.quit());
 ipcMain.handle('clear-trip', async () => {
   state = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
   await fs.rm(dataFile(), { force: true });

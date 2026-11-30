@@ -1,6 +1,6 @@
 import { FixtureSource, sampleTransferTrip, sampleTrip } from '@rail/data';
 import type { Trip } from '@rail/core';
-import type { RailBackend, WidgetState } from '../shared';
+import type { Prefs, RailBackend, Route, WidgetState } from '../shared';
 
 /**
  * Browser demo backend (npm run demo): sample data, no Electron, no network.
@@ -15,11 +15,14 @@ export function demoBackend(): RailBackend {
   let listener: (s: WidgetState) => void = () => {};
   let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null } };
   const emit = () => listener(state);
+  // Kept in memory only, so every demo page load starts the same way.
+  let prefs: Prefs = { favorites: [] };
+  const same = (a: Route, b: Route) => a.from === b.from && a.to === b.to;
 
   const select = async (trip: Trip) => {
     const rt = await src.fetchRealtime(trip);
     if (q.get('stale') != null) rt.fetchedAt = Date.now() - Number(q.get('stale')) * 60_000;
-    state = { trip, realtime: rt };
+    state = { trip, realtime: rt, checkedAt: Date.now() };
     emit();
   };
 
@@ -44,7 +47,17 @@ export function demoBackend(): RailBackend {
       state = { trip: null, realtime: { delays: {}, fetchedAt: null } };
       emit();
     },
+    prefs: async () => prefs,
+    saveLastRoute: async (route) => {
+      prefs = { ...prefs, lastRoute: route };
+    },
+    toggleFavorite: async (route) => {
+      const exists = prefs.favorites.some((f) => same(f, route));
+      prefs = { ...prefs, favorites: exists ? prefs.favorites.filter((f) => !same(f, route)) : [...prefs.favorites, route] };
+      return prefs;
+    },
     hide: () => {},
+    quit: () => {},
     resize: () => {},
   };
 }

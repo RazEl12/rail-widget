@@ -7,6 +7,19 @@ export interface WidgetState {
   realtime: Realtime;
   /** Confidence thresholds for this data source (its data may always be a few minutes old). */
   thresholds?: EstimateOptions;
+  /** When we last got an answer from the server (epoch ms), whatever the age of the data in it. */
+  checkedAt?: number | null;
+}
+
+/** A route by station codes. */
+export interface Route {
+  from: string;
+  to: string;
+}
+
+export interface Prefs {
+  lastRoute?: Route;
+  favorites: Route[];
 }
 
 /** Everything the UI needs from the backend: Electron main (via preload) or the browser demo. */
@@ -18,7 +31,14 @@ export interface RailBackend {
   search(from: string, to: string): Promise<Trip[]>;
   selectTrip(trip: Trip): Promise<void>;
   clearTrip(): Promise<void>;
+  prefs(): Promise<Prefs>;
+  /** Remember the route just searched (prefilled next time). */
+  saveLastRoute(route: Route): Promise<void>;
+  /** Add or remove a favorite route; returns the new prefs. */
+  toggleFavorite(route: Route): Promise<Prefs>;
   hide(): void;
+  /** Quit the app completely (× only hides it). */
+  quit(): void;
   /** Tell the main process how tall the card is, so the window fits it. */
   resize(height: number): void;
 }

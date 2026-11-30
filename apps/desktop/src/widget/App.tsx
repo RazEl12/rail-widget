@@ -62,6 +62,8 @@ export function App() {
       onHide={() => backend.hide()}
       onChange={() => setPicking(true)}
       onEnd={() => backend.clearTrip()}
+      onQuit={() => backend.quit()}
+      checkedAt={state.checkedAt}
     />
   );
 }

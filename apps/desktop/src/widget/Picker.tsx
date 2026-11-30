@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trip } from '@rail/core';
 import type { StationInfo } from '@rail/data';
-import type { RailBackend } from '../shared';
+import type { Prefs, RailBackend, Route } from '../shared';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 const norm = (s: string) => s.replace(/[\s'"״׳\-/]/g, '');
@@ -116,13 +116,27 @@ export function Picker({
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [busy, setBusy] = useState<'stations' | 'search' | null>('stations');
   const [error, setError] = useState('');
+  const [prefs, setPrefs] = useState<Prefs>({ favorites: [] });
   const searchId = useRef(0);
+  const byCode = (code: string) => stations.find((s) => s.code === code) ?? null;
+  const short = (code: string) => byCode(code)?.name ?? code;
+  const setRoute = (r: Route) => {
+    setFrom(byCode(r.from));
+    setTo(byCode(r.to));
+  };
 
   useEffect(() => {
-    backend
-      .stations()
-      .then(setStations)
-      .catch(() => setError('לא הצלחתי לטעון את רשימת התחנות. בדוק את החיבור לאינטרנט.'))
+    // Stations are bundled, so this is instant; the last route is prefilled and its search starts at once.
+    Promise.all([backend.stations(), backend.prefs()])
+      .then(([st, p]) => {
+        setStations(st);
+        setPrefs(p);
+        if (p.lastRoute) {
+          setFrom(st.find((s) => s.code === p.lastRoute!.from) ?? null);
+          setTo(st.find((s) => s.code === p.lastRoute!.to) ?? null);
+        }
+      })
+      .catch(() => setError('לא הצלחתי לטעון את רשימת התחנות.'))
       .finally(() => setBusy(null));
   }, [backend]);
 
@@ -134,6 +148,7 @@ export function Picker({
     if (from.code === to.code) return setError('תחנת המוצא והיעד זהות');
     const id = ++searchId.current;
     setBusy('search');
+    void backend.saveLastRoute({ from: from.code, to: to.code });
     backend
       .search(from.code, to.code)
       .then((t) => id === searchId.current && setTrips(t))
@@ -157,6 +172,20 @@ export function Picker({
           </button>
         </span>
       </header>
+
+      {prefs.favorites.length > 0 && busy !== 'stations' && (
+        <div className="favs nodrag">
+          {prefs.favorites.map((f) => (
+            <button
+              key={`${f.from}-${f.to}`}
+              className={`fav${from?.code === f.from && to?.code === f.to ? ' on' : ''}`}
+              onClick={() => setRoute(f)}
+            >
+              {short(f.from)} ← {short(f.to)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {busy === 'stations' ? (
         <div className="hint">טוען תחנות…</div>
@@ -185,8 +214,21 @@ export function Picker({
         </div>
       )}
 
+      {from && to && from.code !== to.code && (
+        <div className="fav-toggle nodrag">
+          {(() => {
+            const isFav = prefs.favorites.some((f) => f.from === from.code && f.to === to.code);
+            return (
+              <button className="link" onClick={() => backend.toggleFavorite({ from: from.code, to: to.code }).then(setPrefs)}>
+                {isFav ? '★ הסר מהמועדפים' : '☆ שמור כמועדף'}
+              </button>
+            );
+          })()}
+        </div>
+      )}
+
       {error && <div className="err">{error}</div>}
-      {busy === 'search' && <div className="hint">מחפש רכבות…</div>}
+      {busy === 'search' && from && <div className="hint">מחפש רכבות מ{from.name}…</div>}
 
       {trips && trips.length === 0 && <div className="hint">אין רכבות ישירות בשעות הקרובות</div>}
       {trips && trips.length > 0 && (
@@ -203,7 +245,7 @@ export function Picker({
                     {hhmm(dep)} ← {hhmm(arr)}
                   </span>
                   <span className="meta">
-                    {Math.round((arr - dep) / 60_000)} דק׳ · {s.length - 2} תחנות בדרך
+                    {Math.round((arr - dep) / 60_000)} דק׳ · {Number(t.legs[0].ref?.between ?? s.length - 2)} תחנות בדרך
                     {onWay && <b className="onway"> · בדרך עכשיו</b>}
                   </span>
                 </button>

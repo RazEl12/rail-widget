@@ -8,6 +8,8 @@ export interface TripSource {
   fetchRealtime(trip: Trip): Promise<Realtime>;
   /** All stations, for the picker. */
   listStations(): Promise<StationInfo[]>;
+  /** Fill in details a fast search left out (e.g. stations between). Must keep the trip id. */
+  hydrate?(trip: Trip): Promise<Trip>;
 }
 
 export interface StationInfo {

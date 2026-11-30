@@ -8,7 +8,11 @@ const bridge: RailBackend = {
   search: (from, to) => ipcRenderer.invoke('search', from, to),
   selectTrip: (trip) => ipcRenderer.invoke('select-trip', trip),
   clearTrip: () => ipcRenderer.invoke('clear-trip'),
+  prefs: () => ipcRenderer.invoke('prefs'),
+  saveLastRoute: (route) => ipcRenderer.invoke('save-last-route', route),
+  toggleFavorite: (route) => ipcRenderer.invoke('toggle-favorite', route),
   hide: () => ipcRenderer.send('hide'),
+  quit: () => ipcRenderer.send('quit'),
   resize: (height) => ipcRenderer.send('resize', height),
 };
 

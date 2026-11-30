@@ -64,6 +64,8 @@ export function Widget({
   onHide,
   onChange,
   onEnd,
+  onQuit,
+  checkedAt,
 }: {
   trip: Trip;
   realtime: Realtime;
@@ -72,6 +74,8 @@ export function Widget({
   onHide: () => void;
   onChange: () => void;
   onEnd: () => void;
+  onQuit: () => void;
+  checkedAt?: number | null;
 }) {
   const [expanded, setExpanded] = useState(false);
   const p = estimatePosition(trip, now, realtime, thresholds);
@@ -133,6 +137,9 @@ export function Widget({
         )}
         <span className={`age ${b.cls}`}>{b.text}</span>
         {/^\d+$/.test(curTrain) && <span className="age">רכבת {curTrain}</span>}
+        {checkedAt != null && now - checkedAt > 3 * 60_000 && (
+          <span className="age unc" title="השרת לא ענה בדקות האחרונות">נבדק לפני {mins(now - checkedAt)} דק׳</span>
+        )}
       </div>
 
       <dl className="times-grid">
@@ -203,6 +210,9 @@ export function Widget({
             סיום
           </button>
         )}
+        <button className="link quit" onClick={onQuit}>
+          יציאה
+        </button>
       </div>
     </div>
   );

@@ -8,10 +8,12 @@ import {
   resolveStation,
   stationsFromRows,
   StrideSource,
+  targetedTrips,
   trainNumberFromJourneyRef,
   type RideStopRow,
   type VehicleLocationRow,
 } from '../src/stride.js';
+import { STATIONS } from '../src/stations.js';
 
 // Real rows from the Stride API (2026-11-30): two Nahariya -> south rides and one Ben Gurion -> Nahariya ride.
 const rows: RideStopRow[] = JSON.parse(readFileSync(new URL('./fixtures/stride-ride-stops.json', import.meta.url), 'utf8'));
@@ -101,8 +103,10 @@ describe('StrideSource with a fake API', () => {
     const fake = async (url: string) => {
       calls.push(url);
       const path = new URL(url).pathname;
-      if (path === '/gtfs_ride_stops/list' && url.includes('gtfs_ride_ids')) return ride;
-      if (path === '/gtfs_ride_stops/list') return rows;
+      const q = new URL(url).searchParams;
+      if (path === '/gtfs_ride_stops/list' && q.get('gtfs_ride_ids')) return ride;
+      // A sloppy server that ignores the station filter: the client must filter itself.
+      if (path === '/gtfs_ride_stops/list' && q.get('gtfs_stop__code')) return rows;
       if (path === '/siri_vehicle_locations/list')
         return [
           {
@@ -119,11 +123,43 @@ describe('StrideSource with a fake API', () => {
     const src = new StrideSource('https://stride.test', fake);
     const trips = await src.searchTrips('חיפה מרכז', 'תל אביב מרכז', new Date(dayStart), 24 * 60);
     expect(trips.length).toBe(2);
-    const trip = trips.find((t) => t.legs[0].ref!.rideId === rideId)!;
+    const light = trips.find((t) => t.legs[0].ref!.rideId === rideId)!;
+    expect(light.legs[0].stops).toHaveLength(2);
+    const trip = await src.hydrate(light);
+    expect(trip.id).toBe(light.id);
+    expect(trip.legs[0].stops.length).toBe(trip0.legs[0].stops.length);
     const rt = await src.fetchRealtime(trip);
     expect(trip.legs[0].trainNumber).toBe('157');
     expect(rt.delays['157']).toBe(3);
     expect(rt.fetchedAt).toBe(recorded);
     expect(calls.every((u) => u.startsWith('https://stride.test/'))).toBe(true);
+  });
+});
+
+describe('targeted search', () => {
+  const codes = (tr: { legs: { ref?: Record<string, string | number> }[] }[]) => tr.map((t) => t.legs[0].ref!.rideId).sort();
+  it('finds exactly the same trains as scanning every stop', () => {
+    for (const [a, b] of [
+      [HAIFA, TLV],
+      [TLV, HAIFA],
+    ]) {
+      const originRows = rows.filter((r) => String(r.gtfs_stop__code) === a);
+      const destRows = rows.filter((r) => String(r.gtfs_stop__code) === b);
+      const fast = targetedTrips(originRows, destRows, a, b, dayStart, dayEnd);
+      expect(codes(fast)).toEqual(codes(directTrips(rows, a, b, dayStart, dayEnd)));
+      for (const t of fast) expect(() => validateTrip(t)).not.toThrow();
+    }
+  });
+
+  it('counts the stations in between from the stop sequence', () => {
+    const [fast] = targetedTrips(rows, rows, HAIFA, TLV, dayStart, dayEnd);
+    const full = directTrips(rows, HAIFA, TLV, dayStart, dayEnd).find((t) => t.legs[0].ref!.rideId === fast.legs[0].ref!.rideId)!;
+    expect(fast.legs[0].ref!.between).toBe(full.legs[0].stops.length - 2);
+  });
+
+  it('bundled station list has every station and resolves names', () => {
+    expect(STATIONS.length).toBeGreaterThanOrEqual(70);
+    expect(resolveStation(STATIONS, 'אשקלון')).toBe('17072');
+    expect(STATIONS.find((s) => s.code === '17046')?.city).toBe('תל אביב');
   });
 });

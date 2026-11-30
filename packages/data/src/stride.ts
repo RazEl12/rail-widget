@@ -1,5 +1,6 @@
 import type { Leg, Realtime, Stop, Trip } from '@rail/core';
 import type { StationInfo, TripSource } from './source.js';
+import { STATIONS } from './stations.js';
 
 /**
  * Open Bus Stride API (Hasadna): public, no key. Mirrors the Ministry of Transport
@@ -41,10 +42,20 @@ export interface VehicleLocationRow {
 
 type Fetch = (url: string) => Promise<unknown>;
 
+/** A cold query once took 20.6s, so wait 30s, then try once more before giving up. */
+const TIMEOUT_MS = 30_000;
 const defaultFetch: Fetch = async (url) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok) throw new Error(`Stride ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res.json();
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`Stride ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 };
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -101,6 +112,55 @@ export function resolveStation(stations: StationInfo[], q: string): string {
   return hit.code;
 }
 
+/** The part of a ride from stop index i to j, as a Leg. */
+function legFromRide(rideId: number, stops: RideStopRow[], i: number, j: number): Leg {
+  const legStops: Stop[] = [];
+  for (let k = i; k <= j; k++) {
+    const s = stops[k];
+    // Skip stations the train passes without stopping.
+    if (k !== i && k !== j && s.pickup_type === 1 && s.drop_off_type === 1) continue;
+    legStops.push({
+      stationId: String(s.gtfs_stop__code),
+      name: cleanName(s.gtfs_stop__name),
+      arrival: k === i ? null : t(s.arrival_time),
+      departure: k === j ? null : t(s.departure_time),
+      lat: s.gtfs_stop__lat,
+      lon: s.gtfs_stop__lon,
+    });
+  }
+  return { trainNumber: `ride:${rideId}`, stops: legStops, ref: { rideId, lineRef: stops[0].gtfs_route__line_ref } };
+}
+
+const tripId = (rideId: number, from: string, to: string) => `stride-${rideId}-${from}-${to}`;
+
+/**
+ * Fast search: from the stops at the origin and the stops at the destination only
+ * (two small queries instead of every rail stop in the country). Rides that appear in both,
+ * origin before destination, are the direct trains. The trips have just the two stops;
+ * `hydrate` fills in the stations between when one is chosen. Same trains as directTrips.
+ */
+export function targetedTrips(originRows: RideStopRow[], destRows: RideStopRow[], from: string, to: string, start: number, end: number): Trip[] {
+  const origin = new Map<number, RideStopRow>();
+  for (const r of originRows) {
+    // Filter here too: never rely on the server's filter alone.
+    if (String(r.gtfs_stop__code) !== from || r.pickup_type === 1) continue;
+    const dep = t(r.departure_time);
+    if (dep < start || dep > end) continue;
+    origin.set(r.gtfs_ride_id, r);
+  }
+  const trips: Trip[] = [];
+  for (const d of destRows) {
+    const o = origin.get(d.gtfs_ride_id);
+    if (!o || String(d.gtfs_stop__code) !== to || d.drop_off_type === 1 || d.stop_sequence <= o.stop_sequence) continue;
+    const leg: Leg = {
+      ...legFromRide(d.gtfs_ride_id, [o, d], 0, 1),
+      ref: { rideId: d.gtfs_ride_id, lineRef: o.gtfs_route__line_ref, between: d.stop_sequence - o.stop_sequence - 1 },
+    };
+    trips.push({ id: tripId(d.gtfs_ride_id, from, to), legs: [leg] });
+  }
+  return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
+}
+
 /** Build direct trips from ride rows: rides that stop at `from` and later at `to`, departing in [start, end]. */
 export function directTrips(rows: RideStopRow[], from: string, to: string, start: number, end: number): Trip[] {
   const trips: Trip[] = [];
@@ -111,22 +171,8 @@ export function directTrips(rows: RideStopRow[], from: string, to: string, start
     if (dep < start || dep > end) continue;
     const j = stops.findIndex((s, k) => k > i && String(s.gtfs_stop__code) === to && s.drop_off_type !== 1);
     if (j < 0) continue;
-    const legStops: Stop[] = [];
-    for (let k = i; k <= j; k++) {
-      const s = stops[k];
-      // Skip stations the train passes without stopping.
-      if (k !== i && k !== j && s.pickup_type === 1 && s.drop_off_type === 1) continue;
-      legStops.push({
-        stationId: String(s.gtfs_stop__code),
-        name: cleanName(s.gtfs_stop__name),
-        arrival: k === i ? null : t(s.arrival_time),
-        departure: k === j ? null : t(s.departure_time),
-        lat: s.gtfs_stop__lat,
-        lon: s.gtfs_stop__lon,
-      });
-    }
-    const leg: Leg = { trainNumber: `ride:${rideId}`, stops: legStops, ref: { rideId, lineRef: stops[0].gtfs_route__line_ref } };
-    trips.push({ id: `stride-${rideId}-${from}-${to}`, legs: [leg] });
+    const leg = legFromRide(rideId, stops, i, j);
+    trips.push({ id: tripId(rideId, from, to), legs: [leg] });
   }
   return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
 }
@@ -165,7 +211,6 @@ interface LegLive {
 
 export class StrideSource implements TripSource {
   private live = new Map<string, LegLive>();
-  private lastStations: StationInfo[] = [];
 
   constructor(private base = STRIDE_URL, private get: Fetch = defaultFetch) {}
 
@@ -189,35 +234,99 @@ export class StrideSource implements TripSource {
     )) as RideStopRow[];
   }
 
-  /**
-   * Every rail station, from one morning of timetable (all stations have trains then).
-   * Tries today first, then the next days (no trains on Saturday).
-   */
+  /** The bundled station list: instant, no network. */
   async listStations(): Promise<StationInfo[]> {
+    return STATIONS;
+  }
+
+  /**
+   * Every rail station from the live timetable, to regenerate stations.ts.
+   * Uses one morning (all stations have trains then); today first, then the next days (no trains on Saturday).
+   */
+  async fetchStations(): Promise<StationInfo[]> {
     for (let day = 0; day < 4; day++) {
-      // 06:00-09:00 UTC is 08:00-12:00 in Israel.
+      // 06:00-07:00 UTC is 08:00-10:00 in Israel. One hour already covers every station.
       const d = new Date();
       d.setUTCDate(d.getUTCDate() + day);
       d.setUTCHours(6, 0, 0, 0);
-      const rows = await this.window(d.getTime(), d.getTime() + 3 * 60 * MIN);
-      if (rows.length > 0) {
-        this.lastStations = stationsFromRows(rows);
-        return this.lastStations;
-      }
+      const rows = await this.window(d.getTime(), d.getTime() + 60 * MIN);
+      if (rows.length > 0) return stationsFromRows(rows);
     }
     return [];
   }
 
-  /** `from` / `to`: station codes (GTFS stop_code, e.g. 17038) or names. Direct trains only, for now. */
+  /** Rail stops at one station between two times. */
+  private async stopsAt(code: string, from: number, to: number): Promise<RideStopRow[]> {
+    return (await this.get(
+      this.url('/gtfs_ride_stops/list', {
+        gtfs_stop__code: code,
+        gtfs_route__operator_refs: RAIL,
+        gtfs_stop__date_from: jerusalemDay(from),
+        gtfs_stop__date_to: jerusalemDay(to),
+        arrival_time_from: iso(from),
+        arrival_time_to: iso(to),
+        limit: 1000,
+      }),
+    )) as RideStopRow[];
+  }
+
+  /**
+   * Direct trains departing `from` between `when` and `when + windowMinutes`.
+   * `from` / `to`: station codes (GTFS stop_code, e.g. 17038) or names.
+   * Two small queries, one after the other (in parallel was slower in tests).
+   */
   async searchTrips(from: string, to: string, when: Date, windowMinutes = 180): Promise<Trip[]> {
+    const f = resolveStation(STATIONS, from);
+    const d = resolveStation(STATIONS, to);
     const start = when.getTime();
     const end = start + windowMinutes * MIN;
-    // Look 4 more hours ahead so trains leaving near the end of the window still reach the destination.
-    const rows = await this.window(start - 5 * MIN, end + 4 * 60 * MIN);
-    this.lastStations = stationsFromRows(rows);
-    const f = resolveStation(this.lastStations, from);
-    const d = resolveStation(this.lastStations, to);
-    return directTrips(rows, f, d, start, end);
+    const originRows = await this.stopsAt(f, start - 5 * MIN, end);
+    if (originRows.length === 0) return [];
+    // Trains leaving near the end of the window may arrive up to ~4 hours later.
+    const destRows = await this.stopsAt(d, start, end + 4 * 60 * MIN);
+    return targetedTrips(originRows, destRows, f, d, start, end);
+  }
+
+  /** The whole ride's timetable, cached (also used to match live GPS data). */
+  private async rideRows(rideId: number, around: number): Promise<RideStopRow[]> {
+    const cached = this.live.get(String(rideId));
+    if (cached) return cached.ride;
+    const rows = (await this.get(
+      this.url('/gtfs_ride_stops/list', {
+        gtfs_ride_ids: rideId,
+        arrival_time_from: iso(around - 6 * 60 * MIN),
+        arrival_time_to: iso(around + 6 * 60 * MIN),
+        limit: 200,
+      }),
+    )) as RideStopRow[];
+    const ride = groupRides(rows).get(rideId) ?? [];
+    if (ride.length) this.live.set(String(rideId), { ride, delay: 0 });
+    return ride;
+  }
+
+  /**
+   * Fill in the stations between origin and destination of a trip from searchTrips.
+   * Keeps the trip id. If it fails (offline), returns the trip as it was.
+   */
+  async hydrate(trip: Trip): Promise<Trip> {
+    try {
+      const legs = await Promise.all(
+        trip.legs.map(async (leg) => {
+          const rideId = Number(leg.ref?.rideId);
+          if (!rideId || leg.stops.length > 2) return leg;
+          const ride = await this.rideRows(rideId, leg.stops[0].departure!);
+          const from = leg.stops[0].stationId;
+          const to = leg.stops.at(-1)!.stationId;
+          const i = ride.findIndex((s) => String(s.gtfs_stop__code) === from);
+          const j = ride.findIndex((s, k) => k > i && String(s.gtfs_stop__code) === to);
+          if (i < 0 || j < 0) return leg;
+          return { ...legFromRide(rideId, ride, i, j), trainNumber: leg.trainNumber, ref: { ...leg.ref } };
+        }),
+      );
+      return { ...trip, legs };
+    } catch {
+      return trip;
+    }
   }
 
   async fetchRealtime(trip: Trip): Promise<Realtime> {
@@ -229,22 +338,10 @@ export class StrideSource implements TripSource {
       if (rideId == null || lineRef == null) continue;
       const key = String(rideId);
 
-      // The whole ride's timetable, once (its first stop is needed to match the SIRI ride).
-      let state = this.live.get(key);
-      if (!state) {
-        const first = leg.stops[0].departure!;
-        const rows = (await this.get(
-          this.url('/gtfs_ride_stops/list', {
-            gtfs_ride_ids: rideId,
-            arrival_time_from: iso(first - 6 * 60 * MIN),
-            arrival_time_to: iso(first + 6 * 60 * MIN),
-            limit: 200,
-          }),
-        )) as RideStopRow[];
-        state = { ride: groupRides(rows).get(Number(rideId)) ?? [], delay: 0 };
-        this.live.set(key, state);
-      }
-      if (state.ride.length === 0) continue;
+      // The whole ride's timetable (its first stop is needed to match the SIRI ride).
+      await this.rideRows(Number(rideId), leg.stops[0].departure!);
+      const state = this.live.get(key);
+      if (!state) continue;
 
       const rideStart = t(state.ride[0].departure_time);
       const locs = (await this.get(
