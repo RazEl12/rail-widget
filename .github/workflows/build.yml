@@ -21,11 +21,11 @@ jobs:
           - os: macos-latest
             script: dist
             files: |
-              apps/desktop/release/*.dmg
-              apps/desktop/release/*.zip
+              apps/desktop/release/Rail-Widget-*.dmg
+              apps/desktop/release/Rail-Widget-*.zip
           - os: windows-latest
             script: dist:win
-            files: apps/desktop/release/*.exe
+            files: apps/desktop/release/Rail-Widget.exe
     runs-on: ${{ matrix.os }}
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'

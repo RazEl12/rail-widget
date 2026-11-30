@@ -17,11 +17,11 @@ npm run cli -- "חיפה מרכז" "תל אביב מרכז"  # חיפוש אמי
 ## בניית האפליקציה (DMG)
 
 ```bash
-npm run dist     # על Mac: apps/desktop/release/*.dmg + *.zip
+npm run dist     # על Mac: apps/desktop/release/Rail-Widget-arm64.dmg, Rail-Widget-x64.dmg (+ zip)
 ```
 
 ```bash
-npm run dist:win # על Windows: apps/desktop/release/Rail-Widget-Setup-*.exe
+npm run dist:win # על Windows: apps/desktop/release/Rail-Widget.exe
 ```
 
 ב-GitHub הבנייה רצה ב-workflow ‏[`build.yml`](../.github/workflows/build.yml), על שרת Mac ועל שרת Windows: ידנית מלשונית Actions, או אוטומטית כשנוצר תג כמו `v0.2.0`, ואז הקבצים מצורפים ל-Release. אף אחת מהגרסאות לא חתומה אצל Apple או Microsoft: ב-Mac פותחים בפעם הראשונה עם קליק ימני ← Open, וב-Windows לוחצים More info ← Run anyway באזהרת SmartScreen.
@@ -33,7 +33,7 @@ npm run pack -w apps/desktop   # בונה את האפליקציה בלי מתק�
 npm run smoke                  # מפעיל אותה ובודק את כל המסלול; צילומי מסך ב-smoke-screenshots/
 ```
 
-ב-Linux מריצים עם תצוגה וירטואלית: `xvfb-run -a npm run smoke`. ה-workflow ‏[`test.yml`](../.github/workflows/test.yml) מריץ את זה בכל push על Windows, ‏macOS ו-Linux, ומעלה את צילומי המסך ואת המתקין של Windows כ-artifacts. הבדיקה מפעילה את האפליקציה עם נתוני דוגמה (`RAIL_DEMO=1`) ותיקיית הגדרות זמנית (`RAIL_USER_DATA`), ובודקת:
+ב-Linux מריצים עם תצוגה וירטואלית: `xvfb-run -a npm run smoke`. ה-workflow ‏[`test.yml`](../.github/workflows/test.yml) מריץ את זה בכל push על Windows, ‏macOS ו-Linux, ומעלה את צילומי המסך ואת המתקין של Windows כ-artifacts. ב-Windows הוא גם בודק את המתקין עצמו: מתקין בשקט, בודק שנוצרו קיצורי דרך, מריץ את הבדיקה על האפליקציה המותקנת, מסיר ובודק שלא נשאר כלום. הבדיקה מפעילה את האפליקציה עם נתוני דוגמה (`RAIL_DEMO=1`) ותיקיית הגדרות זמנית (`RAIL_USER_DATA`), ובודקת:
 - שהחלון "תמיד מעל" ושאי אפשר להגדיל אותו.
 - את הרוחב והגובה במצב רגיל ובמצב ממוזער, ושהרוחב יציב לאורך זמן.
 - שיש אייקון במגש ושאין שגיאות בדף.

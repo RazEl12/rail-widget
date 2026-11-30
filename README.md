@@ -10,12 +10,20 @@ Hebrew and English UI, switchable at any time.
 
 <sub>Hebrew UI: [docs/screenshots/he](docs/screenshots/he/how-it-works.png)</sub>
 
+## Download
+
+| [**⬇ Windows 10 / 11**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget.exe) | [**⬇ Mac with Apple silicon**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget-arm64.dmg) | [**⬇ Mac with Intel**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget-x64.dmg) |
+|:---:|:---:|:---:|
+| `Rail-Widget.exe` | `Rail-Widget-arm64.dmg` (M1 and later) | `Rail-Widget-x64.dmg` |
+
+These links always download the latest release. Not sure which Mac you have? Apple menu → *About This Mac* → *Chip* (Apple) or *Processor* (Intel).
+
 ## Quick start
 
-**Option A: download the app** (nothing else to install). Files are on the [Releases](../../releases) page, or under *Artifacts* in the latest run of [Build app](../../actions/workflows/build.yml).
+**Option A: download the app** (nothing else to install), from the links above or the [Releases](../../releases) page.
 
 *macOS*
-1. Download the `.dmg`: `arm64` for Apple silicon Macs (M1 and later), `x64` for Intel Macs.
+1. Open the `.dmg`.
 2. Drag **Rail Widget** to *Applications*.
 3. **First launch:** right-click the app → *Open* → *Open*. The app is not notarized by Apple, so macOS warns about it once. If macOS says the app is "damaged", run:
    ```bash
@@ -23,7 +31,7 @@ Hebrew and English UI, switchable at any time.
    ```
 
 *Windows 10 / 11*
-1. Download `Rail-Widget-Setup-<version>.exe` and run it. It installs for your user only, no admin rights needed, and adds Start menu and desktop shortcuts.
+1. Run `Rail-Widget.exe`. It installs in a few seconds for your user only (no admin rights needed), adds Start menu and desktop shortcuts, and starts the widget.
 2. **SmartScreen** may say "Windows protected your PC", because the installer is not signed: click *More info* → *Run anyway*.
 
 **Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer: `brew install node` on macOS, `winget install OpenJS.NodeJS.LTS` on Windows)

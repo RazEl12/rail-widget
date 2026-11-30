@@ -49,6 +49,36 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1440x900x24" npm run smoke
 
+      # The installer users download: install silently, run the smoke test on the installed app,
+      # check the shortcuts, then uninstall and check nothing is left.
+      - name: Installer test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path "apps/desktop/release/Rail-Widget.exe"
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 3
+          # The installer starts the app when it finishes; close it so the test starts clean.
+          Stop-Process -Name "Rail Widget" -Force -ErrorAction SilentlyContinue
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Rail Widget.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Installed app not found under $env:LOCALAPPDATA\Programs" }
+          Write-Host "Installed at $($exe.FullName)"
+          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Rail Widget.lnk"
+          if (-not (Test-Path $startMenu)) { throw "Start menu shortcut missing: $startMenu" }
+          $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "Rail Widget.lnk"
+          if (-not (Test-Path $desktop)) { throw "Desktop shortcut missing: $desktop" }
+          $env:RAIL_APP = $exe.FullName
+          $env:SMOKE_SHOTS = "smoke-screenshots/installed"
+          npm run smoke
+          if ($LASTEXITCODE -ne 0) { throw "Smoke test of the installed app failed" }
+          $uninstaller = Get-ChildItem $exe.DirectoryName -Filter "Uninstall*.exe" | Select-Object -First 1
+          if (-not $uninstaller) { throw "Uninstaller not found" }
+          Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $exe.FullName) { throw "Uninstall left the app behind" }
+          if (Test-Path $startMenu) { throw "Uninstall left the Start menu shortcut" }
+          Write-Host "Install, run and uninstall: OK"
+
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,5 +91,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: apps/desktop/release/*.exe
+          path: apps/desktop/release/Rail-Widget.exe
           if-no-files-found: error

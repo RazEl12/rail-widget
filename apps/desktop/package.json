@@ -62,7 +62,8 @@
       "identity": "-",
       "extendInfo": {
         "LSUIElement": true
-      }
+      },
+      "artifactName": "Rail-Widget-${arch}.${ext}"
     },
     "dmg": {
       "title": "Rail Widget"
@@ -82,7 +83,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Rail-Widget-Setup-${version}.${ext}",
+      "artifactName": "Rail-Widget.${ext}",
       "shortcutName": "Rail Widget",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
