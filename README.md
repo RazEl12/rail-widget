@@ -65,9 +65,9 @@ Switch language with the **עב / EN** button in the picker. The first time, the
 **Closing and updating**
 
 - **Quit** closes the app. **×** only hides the widget; bring it back from the train icon in the menu bar.
-- From a terminal, stop it with **Ctrl+C**. (Ctrl+Z only pauses it and leaves a frozen window.)
+- Started with `npm start`: closing the terminal window, **Ctrl+C** or **Ctrl+Z** closes the app too.
 - Only one copy runs at a time. Before starting an updated version (after `git pull`), press *Quit*, otherwise the old copy just comes back to the front.
-- Frozen window anyway? `pkill -9 -f rail-widget`
+- Still stuck on screen for some reason? `pkill -9 -f rail-widget`
 - To remove: delete the app, and optionally its settings in `~/Library/Application Support/@rail/desktop`.
 
 ## Where the data comes from

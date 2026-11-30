@@ -15,6 +15,24 @@ app.on('second-instance', () => {
   win?.focus();
 });
 
+/**
+ * Started from a terminal (npm start): closing the terminal, Ctrl+C or Ctrl+Z ends the app.
+ * Without this, closing the terminal could leave the window on screen, and Ctrl+Z froze it.
+ */
+function quitNow() {
+  app.quit();
+  // If something holds the quit up, don't stay half-alive.
+  setTimeout(() => app.exit(0), 2000).unref();
+}
+for (const sig of ['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGTSTP'] as const) process.on(sig, quitNow);
+if (process.env.npm_lifecycle_event) {
+  // Backup: if the terminal went away without a signal reaching us, npm is gone and we get a new parent.
+  const parent = process.ppid;
+  setInterval(() => {
+    if (process.ppid !== parent) quitNow();
+  }, 2000).unref();
+}
+
 // Stride's data updates once a minute, so polling faster gains nothing.
 const POLL_MS = 60_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
