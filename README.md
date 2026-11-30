@@ -25,9 +25,16 @@ These links always download the latest release. Not sure which Mac you have? App
 *macOS*
 1. Open the `.dmg`.
 2. Drag **Rail Widget** to *Applications*.
-3. **First launch:** right-click the app → *Open* → *Open*. The app is not notarized by Apple, so macOS warns about it once. If macOS says the app is "damaged", run:
+3. **First launch:** the app is signed ad hoc, not with a paid Apple Developer ID, so macOS asks once:
+   - macOS 15 (Sequoia) and later: open the app, click *Done* on the warning, then *System Settings → Privacy & Security* → **Open Anyway**.
+   - Older macOS: right-click the app → *Open* → *Open*.
+   - Or in Terminal:
+     ```bash
+     xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
+     ```
+   If macOS says the app is "damaged" (version 0.2.0 was not signed at all), run this once, then the command above:
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
+   codesign --force --deep --sign - "/Applications/Rail Widget.app"
    ```
 
 *Windows 10 / 11*

@@ -59,7 +59,7 @@
           ]
         }
       ],
-      "identity": "-",
+      "identity": null,
       "extendInfo": {
         "LSUIElement": true
       },
@@ -95,7 +95,8 @@
       "executableName": "rail-widget",
       "icon": "build/icon.png",
       "category": "Utility"
-    }
+    },
+    "afterPack": "build/adhoc-sign.cjs"
   },
   "author": "Raz Elezra",
   "license": "MIT"
