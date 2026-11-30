@@ -15,6 +15,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; }
+/* flow-root: the card's margins count in body.scrollHeight, which sizes the window */
+body { display: flow-root; }
 body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Heebo', system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 /* Thin scrollbars (Windows otherwise draws wide grey ones) */

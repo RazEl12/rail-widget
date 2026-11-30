@@ -55,10 +55,15 @@ export function App() {
     void backend.setLang(l);
   };
 
-  // Keep the window exactly as tall as the card.
+  // Keep the window exactly as tall as the card, whenever its size changes (also for changes inside a
+  // component, like opening "All stops"), not only when App re-renders.
   useLayoutEffect(() => {
-    backend.resize(document.body.scrollHeight);
-  });
+    const send = () => backend.resize(document.body.scrollHeight);
+    send();
+    const ro = new ResizeObserver(send);
+    ro.observe(document.body);
+    return () => ro.disconnect();
+  }, [backend]);
 
   const choose = async (trip: Trip) => {
     // Show the chosen train at once; the backend's state for it follows.

@@ -10,7 +10,9 @@
     "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=out --out-extension:.js=.cjs",
     "build": "npm run build:renderer && npm run build:main",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --mac --publish never"
+    "dist": "npm run build && electron-builder --mac --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "pack": "npm run build && electron-builder --dir --publish never"
   },
   "devDependencies": {
     "@rail/core": "0.1.0",
@@ -65,7 +67,34 @@
     "dmg": {
       "title": "Rail Widget"
     },
-    "electronVersion": "33.4.11"
+    "electronVersion": "33.4.11",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Rail-Widget-Setup-${version}.${ext}",
+      "shortcutName": "Rail Widget",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "executableName": "rail-widget",
+      "icon": "build/icon.png",
+      "category": "Utility"
+    }
   },
   "author": "Raz Elezra",
   "license": "MIT"

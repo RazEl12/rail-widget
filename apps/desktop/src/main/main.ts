@@ -143,12 +143,21 @@ function ensureOnScreen() {
   const visible = areas.some((a) => b.x + b.width - 30 > a.x && b.x + 30 < a.x + a.width && b.y + 20 > a.y && b.y + 20 < a.y + a.height);
   if (visible) return;
   const a = screen.getPrimaryDisplay().workArea;
-  win.setBounds({ x: a.x + a.width - b.width - 16, y: a.y + 16, width: b.width, height: b.height });
+  setWinBounds({ x: a.x + a.width - b.width - 16, y: a.y + 16, width: b.width, height: b.height });
 }
 
 /** Stay above other windows (re-applied after changes, which can reset it on Windows). */
 function keepOnTop() {
   win?.setAlwaysOnTop(true, 'screen-saver');
+}
+
+/** Set the window's bounds. Linux ignores size changes on a non-resizable window, so lift that briefly there. */
+function setWinBounds(b: Partial<Electron.Rectangle>) {
+  if (!win) return;
+  const linux = process.platform === 'linux';
+  if (linux) win.setResizable(true);
+  win.setBounds(b);
+  if (linux) win.setResizable(false);
 }
 
 function showWindow() {
@@ -318,7 +327,7 @@ function applyMini(mini: boolean) {
   const width = mini ? MINI_WIDTH : FULL_WIDTH;
   if (b.width !== width) {
     // Keep the right edge where it is (the widget usually sits at the right of the screen).
-    win.setBounds({ x: b.x + b.width - width, y: b.y, width, height: b.height });
+    setWinBounds({ x: b.x + b.width - width, y: b.y, width, height: b.height });
   }
   keepOnTop();
   ensureOnScreen();
@@ -348,7 +357,7 @@ ipcMain.on('resize', (_e, height: number) => {
   // the bounds, and reusing them on every resize would make the width creep.
   const width = isMini ? MINI_WIDTH : FULL_WIDTH;
   if (w === width && Math.abs(cur - h) <= 1) return;
-  win.setSize(width, h);
+  setWinBounds({ width, height: h });
 });
 
 app.whenReady().then(async () => {

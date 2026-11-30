@@ -1,0 +1,199 @@
+// Smoke test of the real desktop app (Electron), used in CI on Windows and macOS.
+// It launches the packaged app with sample data, goes through the whole flow, checks the window,
+// takes screenshots, and checks that the app quits by itself when its parent process dies.
+//
+//   npm run pack -w apps/desktop        # build the unpacked app in apps/desktop/release
+//   npm run smoke                       # or: RAIL_APP=/path/to/executable npm run smoke
+//
+// Screenshots go to smoke-screenshots/ (CI uploads them).
+const { _electron } = require('playwright');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const shots = path.resolve(process.env.SMOKE_SHOTS || 'smoke-screenshots');
+fs.mkdirSync(shots, { recursive: true });
+
+/** The packaged executable: RAIL_APP, or the first one electron-builder --dir produced. */
+function findApp() {
+  if (process.env.RAIL_APP) return process.env.RAIL_APP;
+  const rel = path.join(root, 'release');
+  const candidates = [
+    path.join(rel, 'win-unpacked', 'Rail Widget.exe'),
+    path.join(rel, 'mac-arm64', 'Rail Widget.app', 'Contents', 'MacOS', 'Rail Widget'),
+    path.join(rel, 'mac', 'Rail Widget.app', 'Contents', 'MacOS', 'Rail Widget'),
+    path.join(rel, 'mac-universal', 'Rail Widget.app', 'Contents', 'MacOS', 'Rail Widget'),
+    path.join(rel, 'linux-unpacked', 'rail-widget'),
+  ];
+  const found = candidates.find((c) => fs.existsSync(c));
+  if (!found) throw new Error(`No packaged app found. Run "npm run pack -w apps/desktop" first, or set RAIL_APP. Looked in:\n${candidates.join('\n')}`);
+  return found;
+}
+
+/** A fresh settings folder per launch (English UI), so launches don't share the single-instance lock. */
+function freshUserData(name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `rail-smoke-${name}-`));
+  fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ favorites: [], lang: 'en' }));
+  return dir;
+}
+
+/** Electron refuses to run as root on Linux without this (CI containers). */
+const extraArgs = () => (process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []);
+
+const failures = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
+  if (!ok) failures.push(what);
+};
+
+async function flowTest(exe) {
+  const env = { ...process.env, RAIL_DEMO: '1', RAIL_TEST: '1', RAIL_USER_DATA: freshUserData('flow') };
+  delete env.npm_lifecycle_event; // the parent watch is tested separately
+  const app = await _electron.launch({ executablePath: exe, args: extraArgs(), env, timeout: 60_000 });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  const shot = async (name) => {
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shots, `${process.platform}-${name}.png`) });
+  };
+  /** Window state from the main process. */
+  const win = () =>
+    app.evaluate(() => {
+      const w = globalThis.__railWin;
+      const t = globalThis.__railTray;
+      return {
+        bounds: w.getBounds(),
+        onTop: w.isAlwaysOnTop(),
+        visible: w.isVisible(),
+        maximizable: w.isMaximizable(),
+        tray: !!t && !t.isDestroyed(),
+      };
+    });
+  const bodyHeight = () => page.evaluate(() => document.body.scrollHeight);
+
+  // 1. Picker
+  await page.waitForSelector('.picker', { timeout: 30_000 });
+  await shot('01-picker');
+  let w = await win();
+  check(w.visible, 'window is visible');
+  check(w.onTop, 'window is always on top');
+  // (Electron does not support 'maximizable' on Linux; it matters on Windows and macOS.)
+  if (process.platform !== 'linux') check(!w.maximizable, 'window cannot be maximized');
+  check(w.tray, 'tray icon exists');
+  check(Math.abs(w.bounds.width - 300) <= 2, `full width is 300 (got ${w.bounds.width})`);
+
+  // 2. Pick stations and a train
+  await page.locator('.field input').nth(0).fill('Haifa');
+  await page.locator('.suggest li').first().click();
+  await page.locator('.field input').nth(1).fill('Tel Aviv');
+  await page.locator('.suggest li', { hasText: 'Tel Aviv Center' }).click();
+  await page.waitForSelector('.trips li', { timeout: 20_000 });
+  await shot('02-trains');
+  await page.locator('.trips li button').first().click();
+  await page.waitForSelector('.w', { timeout: 20_000 });
+  await shot('03-widget');
+  check((await page.locator('.big').count()) === 1, 'widget shows the countdown');
+
+  // 3. All stops; the window grows with its content
+  await page.getByRole('button', { name: 'All stops' }).click();
+  await page.waitForSelector('.stops');
+  await page.waitForTimeout(600);
+  await shot('04-all-stops');
+  w = await win();
+  const bh = await bodyHeight();
+  check(Math.abs(w.bounds.height - bh) <= 4, `window height follows the content (window ${w.bounds.height}, content ${bh})`);
+
+  // 4. Minimize to the train icon and open again
+  await page.getByRole('button', { name: 'Minimize to an icon' }).click();
+  await page.waitForSelector('.mini');
+  await page.waitForTimeout(800);
+  await shot('05-mini');
+  w = await win();
+  check(Math.abs(w.bounds.width - 76) <= 2, `minimized width is 76 (got ${w.bounds.width})`);
+  check(w.bounds.height <= 90, `minimized height is small (got ${w.bounds.height})`);
+  check(w.onTop, 'still always on top when minimized');
+  check(/\d/.test(await page.locator('.bubble').innerText()), 'minimized icon shows minutes');
+  await page.locator('.bubble').click();
+  await page.waitForSelector('.w');
+  await page.waitForTimeout(800);
+  w = await win();
+  check(Math.abs(w.bounds.width - 300) <= 2, `opened again at full width (got ${w.bounds.width})`);
+
+  // 5. Width stays stable over several re-renders (display scaling must not make it creep)
+  const before = w.bounds.width;
+  await page.waitForTimeout(11_000); // two 5-second refreshes
+  w = await win();
+  check(w.bounds.width === before, `width is stable over time (${before} -> ${w.bounds.width})`);
+
+  check(errors.length === 0, `no errors in the page${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await app.close();
+}
+
+/** Launch the app from a middle process (like npm), kill that process, and expect the app to quit by itself. */
+async function parentDeathTest(exe) {
+  const userData = freshUserData('parent');
+  const middle = spawn(
+    process.execPath,
+    [
+      '-e',
+      `const c = require('child_process').spawn(process.argv[1], process.argv.slice(2), { stdio: 'ignore', env: process.env });
+       console.log('PID ' + c.pid); setInterval(() => {}, 1000);`,
+      exe,
+      ...extraArgs(),
+    ],
+    { env: { ...process.env, RAIL_DEMO: '1', RAIL_USER_DATA: userData, npm_lifecycle_event: 'start' }, stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  const pid = await new Promise((resolve, reject) => {
+    middle.stdout.on('data', (d) => {
+      const m = /PID (\d+)/.exec(String(d));
+      if (m) resolve(Number(m[1]));
+    });
+    setTimeout(() => reject(new Error('middle process did not report the app PID')), 15_000);
+  });
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  await new Promise((r) => setTimeout(r, 8_000)); // let the app start
+  check(alive(), 'app started from a parent process');
+  middle.kill('SIGKILL');
+  let gone = false;
+  for (let i = 0; i < 30 && !gone; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    gone = !alive();
+  }
+  check(gone, 'app quits by itself when its parent process (the terminal / npm) dies');
+  if (!gone) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+(async () => {
+  const exe = findApp();
+  console.log(`Testing ${exe} on ${process.platform}\n`);
+  try {
+    await flowTest(exe);
+  } catch (e) {
+    check(false, `flow test crashed: ${e.message}`);
+  }
+  try {
+    await parentDeathTest(exe);
+  } catch (e) {
+    check(false, `parent test crashed: ${e.message}`);
+  }
+  console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nAll checks passed');
+  process.exit(failures.length ? 1 : 0);
+})();
