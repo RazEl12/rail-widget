@@ -93,6 +93,12 @@ A search is two small queries: the trains stopping at your departure station and
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works inside: data flow, search queries, the position engine, confidence levels, what is stored on disk (Hebrew).
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): tests, the browser demo, browser checks, screenshots, building the app, updating the station list (Hebrew).
 
+## License
+
+[MIT](LICENSE): free to use, copy, change and share, including commercially, as long as the copyright notice stays with the code. No warranty.
+
+**Not affiliated with Israel Railways.** Train data comes from the Ministry of Transport via the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by [Hasadna](https://www.hasadna.org.il); times and positions can be late or wrong. Check the official Israel Railways app or station boards before relying on a connection.
+
 ## Sharing
 
 This repository is private. To let others download it, add them under *Settings → Collaborators*, or make the repository public.
