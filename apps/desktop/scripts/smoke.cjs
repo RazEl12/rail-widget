@@ -151,6 +151,34 @@ async function flowTest(exe) {
   w = await win();
   check(w.bounds.width === before, `width is stable over time (${before} -> ${w.bounds.width})`);
 
+  // 6. A window a little shorter than its card (Windows rounds the height with display scaling) must
+  // not get a page scrollbar: it narrows the card, the text re-wraps, the height changes, and the
+  // window flickers in a loop.
+  // Record the narrowest the card gets, since a scrollbar can show for a moment and go again.
+  const fullWidth = await page.evaluate(() => {
+    const g = globalThis;
+    g.__minWidth = document.body.clientWidth;
+    new ResizeObserver(() => (g.__minWidth = Math.min(g.__minWidth, document.body.clientWidth))).observe(document.body);
+    return document.body.clientWidth;
+  });
+  await app.evaluate(() => {
+    const w = globalThis.__railWin;
+    const b = w.getBounds();
+    // (Linux ignores size changes on a non-resizable window, like setWinBounds in main.ts.)
+    w.setResizable(true);
+    w.setBounds({ ...b, height: b.height - 30 });
+    w.setResizable(false);
+  });
+  await page.waitForTimeout(500);
+  const minWidth = await page.evaluate(() => globalThis.__minWidth);
+  check(minWidth === fullWidth, `no page scrollbar when the window is short (card width ${fullWidth}, narrowest ${minWidth})`);
+  const heights = [];
+  for (let i = 0; i < 10; i++) {
+    heights.push((await win()).bounds.height);
+    await page.waitForTimeout(150);
+  }
+  check(new Set(heights).size === 1, `window height is steady (${heights.join(', ')})`);
+
   check(errors.length === 0, `no errors in the page${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await app.close();
 }

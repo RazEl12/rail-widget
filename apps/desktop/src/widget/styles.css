@@ -21,6 +21,11 @@ body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe U
 button { font: inherit; color: inherit; }
 /* Thin scrollbars (Windows otherwise draws wide grey ones) */
 * { scrollbar-width: thin; scrollbar-color: var(--fill2) transparent; }
+/* The window is sized to the card, so the page itself never shows a scrollbar (it still scrolls with
+   the wheel if the card is taller than the screen). A page scrollbar would take 8px of width: on
+   Windows, where the window height is rounded, it appeared and vanished in a loop, the text re-wrapped
+   each time and the widget flickered (seen in English, "min to departure from Ashkelon"). */
+html { scrollbar-width: none; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--fill2); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
