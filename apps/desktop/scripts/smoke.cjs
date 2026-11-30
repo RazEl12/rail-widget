@@ -39,8 +39,11 @@ function freshUserData(name) {
   return dir;
 }
 
-/** Electron refuses to run as root on Linux without this (CI containers). */
-const extraArgs = () => (process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []);
+/**
+ * Linux CI only: Electron's sandbox can't start there (as root in containers, or under Ubuntu's
+ * AppArmor limits on GitHub runners), so run without it. Windows and macOS keep the sandbox.
+ */
+const extraArgs = () => (process.platform === 'linux' ? ['--no-sandbox'] : []);
 
 const failures = [];
 const check = (ok, what) => {
