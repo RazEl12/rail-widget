@@ -42,7 +42,7 @@ function send() {
 async function createWindow() {
   const saved = await readJson<Electron.Rectangle>(boundsFile());
   const area = screen.getPrimaryDisplay().workArea;
-  const width = 320;
+  const width = 300;
   const height = 420;
 
   win = new BrowserWindow({
