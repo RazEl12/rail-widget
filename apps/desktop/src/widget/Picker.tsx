@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trip } from '@rail/core';
-import { CITY_EN, type StationInfo } from '@rail/data';
+import { CITY_EN, stationName, type StationInfo } from '@rail/data';
 import type { Prefs, RailBackend, Route } from '../shared';
 import { IconClose, IconStar, IconSwap } from './Icons';
 import { useLang, useT, type Lang } from './i18n';
@@ -273,7 +273,11 @@ export function Picker({
                   <span className="dep">{hhmm(dep)}</span>
                   <span className="info">
                     <span className="arr">{t.arrive(hhmm(arr))}</span>
-                    <span className="meta">{t.duration(Math.round((arr - dep) / 60_000), between)}</span>
+                    <span className="meta">
+                      {trip.legs.length > 1
+                        ? t.withChange(Math.round((arr - dep) / 60_000), stationName(trip.legs[1].stops[0].stationId, trip.legs[1].stops[0].name, lang))
+                        : t.duration(Math.round((arr - dep) / 60_000), between)}
+                    </span>
                   </span>
                   {onWay && <span className="onway">{t.onWay}</span>}
                 </button>

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { estimatePosition, validateTrip } from '@rail/core';
 import {
   delayFromLocation,
+  readLocations,
+  transferTrips,
   directTrips,
   groupRides,
   resolveStation,
@@ -200,5 +202,116 @@ describe('search cache', () => {
     ]);
     expect(calls).toBe(2);
     expect(a).toEqual(b);
+  });
+});
+
+describe('reading delay from GPS history (frozen GPS)', () => {
+  const ride = groupRides(rows).get(164776799)!; // Ben Gurion -> Nahariya
+  const MIN = 60_000;
+  const arr = (i: number) => Date.parse(ride[i].arrival_time);
+  const dep = (i: number) => Date.parse(ride[i].departure_time);
+  const pt = (lat: number, lon: number, at: number): VehicleLocationRow => ({
+    recorded_at_time: new Date(at).toISOString(),
+    lat,
+    lon,
+    velocity: 0,
+    siri_ride__journey_ref: '2026-11-30-1',
+    siri_ride__scheduled_start_time: ride[0].departure_time,
+  });
+  const atStation = (i: number, at: number) => pt(ride[i].gtfs_stop__lat, ride[i].gtfs_stop__lon, at);
+  const between = (i: number, at: number) =>
+    pt((ride[i].gtfs_stop__lat + ride[i + 1].gtfs_stop__lat) / 2, (ride[i].gtfs_stop__lon + ride[i + 1].gtfs_stop__lon) / 2, at);
+  /** Points every minute from `from` to `to` at one place, newest first, after some points on the way there. */
+  const history = (place: (at: number) => VehicleLocationRow, from: number, to: number, before: VehicleLocationRow[] = []) => {
+    const out: VehicleLocationRow[] = [];
+    for (let at = to; at >= from; at -= MIN) out.push(place(at));
+    return [...out, ...before];
+  };
+
+  it('GPS stuck at a station for 48 minutes: delay from the arrival, data counts as old (the train 635 case)', () => {
+    const i = 5;
+    const arrived = arr(i) + 1 * MIN;
+    const locs = history((at) => atStation(i, at), arrived, arrived + 48 * MIN, [between(i - 1, arrived - 3 * MIN)]);
+    const r = readLocations(locs, ride);
+    expect(r.frozen).toBe(true);
+    expect(r.delay).toBe(1);
+    expect(r.observedAt).toBe(arrived);
+  });
+
+  it('really standing a little longer than planned: a real delay', () => {
+    const i = 5;
+    const arrived = arr(i) + 2 * MIN;
+    const locs = history((at) => atStation(i, at), arrived, dep(i) + 4 * MIN, [between(i - 1, arrived - 3 * MIN)]);
+    const r = readLocations(locs, ride);
+    expect(r.frozen).toBe(false);
+    expect(r.delay).toBe(4);
+  });
+
+  it('late leaving the origin: a real delay up to 20 minutes', () => {
+    const locs = history((at) => atStation(0, at), dep(0) - 10 * MIN, dep(0) + 15 * MIN);
+    expect(readLocations(locs, ride)).toMatchObject({ delay: 15, frozen: false });
+  });
+
+  it('"still at the origin" 30 minutes after departure: frozen GPS, delay unknown', () => {
+    const locs = history((at) => atStation(0, at), dep(0) - 10 * MIN, dep(0) + 30 * MIN);
+    expect(readLocations(locs, ride)).toMatchObject({ delay: null, frozen: true, observedAt: dep(0) });
+  });
+
+  it('a whole hour in one place without seeing it arrive: delay unknown', () => {
+    const locs = history((at) => atStation(5, at), arr(5), arr(5) + 70 * MIN);
+    expect(readLocations(locs, ride)).toMatchObject({ delay: null, frozen: true });
+  });
+
+  it('arrived at the destination 3 minutes late', () => {
+    const last = ride.length - 1;
+    const arrived = arr(last) + 3 * MIN;
+    const locs = history((at) => atStation(last, at), arrived, arrived + 10 * MIN, [between(last - 1, arrived - 4 * MIN)]);
+    expect(readLocations(locs, ride).delay).toBe(3);
+  });
+
+  it('between stations: no delay reading, data is fresh', () => {
+    const at = arr(5) - 3 * MIN;
+    const r = readLocations([between(4, at)], ride);
+    expect(r).toMatchObject({ delay: null, frozen: false, observedAt: at });
+  });
+});
+
+describe('search with one change', () => {
+  // Synthetic timetable: A -> B -> C on ride 1, C -> D -> E on ride 2 (and an earlier ride 3 that leaves C too soon).
+  const day = Date.UTC(2026, 10, 30, 8, 0);
+  const row = (ride: number, seq: number, code: number, min: number): RideStopRow => ({
+    gtfs_ride_id: ride,
+    arrival_time: new Date(day + min * 60_000).toISOString(),
+    departure_time: new Date(day + min * 60_000).toISOString(),
+    stop_sequence: seq,
+    pickup_type: 0,
+    drop_off_type: 0,
+    gtfs_stop__code: code,
+    gtfs_stop__name: `S${code}`,
+    gtfs_stop__lat: 32,
+    gtfs_stop__lon: 34.8,
+    gtfs_route__line_ref: ride * 10,
+  });
+  const r1 = [row(1, 1, 1, 0), row(1, 2, 2, 10), row(1, 3, 3, 20)];
+  const r2 = [row(2, 1, 3, 30), row(2, 2, 4, 40), row(2, 3, 5, 50)];
+  const r3 = [row(3, 1, 3, 21), row(3, 2, 5, 35)]; // only 1 minute to change: too tight
+  const group = (...rides: RideStopRow[][]) => groupRides(rides.flat());
+
+  it('connects two trains at the shared station', () => {
+    const [trip] = transferTrips(group(r1), group(r2, r3), '1', '5', day, day + 3600_000);
+    expect(trip.legs).toHaveLength(2);
+    expect(trip.legs[0].stops.at(-1)!.stationId).toBe('3');
+    expect(trip.legs[1].stops[0].stationId).toBe('3');
+    expect(trip.legs[1].stops.at(-1)!.stationId).toBe('5');
+    expect(() => validateTrip(trip)).not.toThrow();
+  });
+
+  it('respects the minimum change time', () => {
+    const [trip] = transferTrips(group(r1), group(r2, r3), '1', '5', day, day + 3600_000);
+    expect(trip.legs[1].ref!.rideId).toBe(2);
+  });
+
+  it('nothing when the wait would be too long', () => {
+    expect(transferTrips(group(r1), group(r2), '1', '5', day, day + 3600_000, { maxChangeMs: 5 * 60_000 })).toHaveLength(0);
   });
 });

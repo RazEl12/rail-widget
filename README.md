@@ -36,7 +36,7 @@ npm start
 ## Features
 
 - **Search by station or city, in Hebrew or English.** Typing "Tel Aviv" lists all four Tel Aviv stations, including HaShalom.
-- **Direct trains in the next few hours**, with departure, arrival and number of stops. A train that has already left is marked *On its way*.
+- **Trains in the next few hours**, direct, or with one change when there is no direct train (e.g. Ashkelon → Haifa via Tel Aviv). A train that has already left is marked *On its way*.
 - **Live position** from the trains' GPS, via Ministry of Transport data.
 - **A large countdown** to the next stop, and a strip with every station of the trip and the train on it.
 - **Delay:** "3 min late" or "On time". Times shown are the expected times, delay included.
@@ -77,7 +77,8 @@ All data comes from the [Open Bus Stride API](https://open-bus-stride-api.hasadn
 - **GPS positions arrive about 5 to 8 minutes late.** That is how the data reaches the server; the app can't make it fresher, so it shows how old the position is.
 - **The delay is an estimate:** it is measured when GPS puts the train at a station. Between stations the last known delay is kept.
 - **No platform numbers.**
-- **Search finds direct trains only.** The position engine and the widget already handle changes; the search doesn't find them yet.
+- **At most one change.** Changes are searched only when there is no direct train.
+- **The GPS feed sometimes freezes:** the server keeps repeating the last position. When a train "stands" at a station far longer than the timetable allows, the app treats the GPS as frozen: it takes the delay from when the train got there and marks the position as uncertain, instead of reporting a huge delay.
 
 A comparison of every data source that was checked (Ministry of Transport SIRI, the Israel Railways website API, GTFS, Moovit) is in [research/REPORT.md](research/REPORT.md) (Hebrew).
 
@@ -103,7 +104,7 @@ This repository is private. To let others download it, add them under *Settings 
 - [x] Fast search (about 1 to 2 s)
 - [x] Hebrew and English
 - [x] Downloadable macOS app (GitHub Actions)
-- [ ] Trips with a change in search
+- [x] Trips with one change in search
 - [ ] GPS position between stations
 - [ ] Windows
 - [ ] Control from a phone

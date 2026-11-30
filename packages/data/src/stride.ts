@@ -161,6 +161,68 @@ export function targetedTrips(originRows: RideStopRow[], destRows: RideStopRow[]
   return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
 }
 
+export interface TransferOptions {
+  /** Minimum time to change trains. Default 3 minutes. */
+  minChangeMs?: number;
+  /** Longest wait for the second train. Default 45 minutes. */
+  maxChangeMs?: number;
+  limit?: number;
+}
+
+/**
+ * Trips with one change: the first train from `from` to some station X, then a second train from X to `to`.
+ * `originRides` are full rides that stop at `from`, `destRides` full rides that stop at `to`.
+ * Keeps, for each first train, the connection that arrives earliest, then drops options another one beats
+ * (leaves no earlier and arrives no later).
+ */
+export function transferTrips(
+  originRides: Map<number, RideStopRow[]>,
+  destRides: Map<number, RideStopRow[]>,
+  from: string,
+  to: string,
+  start: number,
+  end: number,
+  opts: TransferOptions = {},
+): Trip[] {
+  const minX = opts.minChangeMs ?? 3 * MIN;
+  const maxX = opts.maxChangeMs ?? 45 * MIN;
+  type Option = { dep: number; arr: number; trip: Trip };
+  const options: Option[] = [];
+  for (const [aId, a] of originRides) {
+    const i = a.findIndex((s) => String(s.gtfs_stop__code) === from && s.pickup_type !== 1);
+    if (i < 0) continue;
+    const dep = t(a[i].departure_time);
+    if (dep < start || dep > end) continue;
+    if (a.slice(i + 1).some((s) => String(s.gtfs_stop__code) === to)) continue; // direct: not a transfer
+    let best: Option | null = null;
+    for (let x = i + 1; x < a.length; x++) {
+      if (a[x].drop_off_type === 1) continue;
+      const xCode = String(a[x].gtfs_stop__code);
+      const arrX = t(a[x].arrival_time);
+      for (const [bId, b] of destRides) {
+        if (bId === aId) continue;
+        const bi = b.findIndex((s) => String(s.gtfs_stop__code) === xCode && s.pickup_type !== 1);
+        if (bi < 0) continue;
+        const wait = t(b[bi].departure_time) - arrX;
+        if (wait < minX || wait > maxX) continue;
+        const bj = b.findIndex((s, k) => k > bi && String(s.gtfs_stop__code) === to && s.drop_off_type !== 1);
+        if (bj < 0) continue;
+        const arr = t(b[bj].arrival_time);
+        if (!best || arr < best.arr) {
+          best = {
+            dep,
+            arr,
+            trip: { id: `stride-${aId}-${bId}-${from}-${xCode}-${to}`, legs: [legFromRide(aId, a, i, x), legFromRide(bId, b, bi, bj)] },
+          };
+        }
+      }
+    }
+    if (best) options.push(best);
+  }
+  const kept = options.filter((o) => !options.some((p) => p !== o && p.dep >= o.dep && p.arr <= o.arr && (p.dep > o.dep || p.arr < o.arr)));
+  return kept.sort((a, b) => a.dep - b.dep).slice(0, opts.limit ?? 6).map((o) => o.trip);
+}
+
 /** Build direct trips from ride rows: rides that stop at `from` and later at `to`, departing in [start, end]. */
 export function directTrips(rows: RideStopRow[], from: string, to: string, start: number, end: number): Trip[] {
   const trips: Trip[] = [];
@@ -177,25 +239,87 @@ export function directTrips(rows: RideStopRow[], from: string, to: string, start
   return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
 }
 
+/** Points within this distance of each other count as "not moving". */
+const SAME_PLACE_M = 60;
+/** Standing this much longer than the timetable allows at a station means the GPS is frozen, not the train. */
+const FROZEN_EXTRA_MIN = 10;
+/** Still at the origin this long after departure time: treat as frozen GPS rather than a real delay. */
+const ORIGIN_FROZEN_MIN = 20;
+
+export interface LocationReading {
+  /** Delay in minutes, or null when the points don't tell (between stations, waiting to depart, frozen GPS). */
+  delay: number | null;
+  /** Up to when the position can be trusted (epoch ms). Older than the newest point when the GPS is frozen. */
+  observedAt: number;
+  /** The GPS stopped updating: the server keeps repeating an old position. */
+  frozen: boolean;
+}
+
 /**
- * Delay in minutes from one GPS point, using the full ride's timetable.
- * Only when the train is at a station; null otherwise (between stations, waiting at origin, arrived).
+ * Read the delay from a train's recent GPS points (newest first) and its timetable.
+ *
+ * The rail feed sometimes stops updating while the server keeps repeating the last position,
+ * so a train that "stands" at a station far longer than the timetable allows is treated as
+ * frozen GPS: the delay is taken from when it arrived there, and the data counts as old.
  */
-export function delayFromLocation(loc: VehicleLocationRow, ride: RideStopRow[]): number | null {
+export function readLocations(locs: VehicleLocationRow[], ride: RideStopRow[]): LocationReading {
+  const newest = locs[0];
+  const newestAt = t(newest.recorded_at_time);
+  // How long has it been in the same place?
+  let runStartAt = newestAt;
+  let wholeWindow = true;
+  for (const l of locs) {
+    if (distanceM(l.lat, l.lon, newest.lat, newest.lon) > SAME_PLACE_M) {
+      wholeWindow = false;
+      break;
+    }
+    runStartAt = t(l.recorded_at_time);
+  }
+  const standingMin = (newestAt - runStartAt) / MIN;
+
   let best = 0;
   let bestD = Infinity;
-  ride.forEach((s, i) => {
-    const d = distanceM(loc.lat, loc.lon, s.gtfs_stop__lat, s.gtfs_stop__lon);
+  ride.forEach((st, i) => {
+    const d = distanceM(newest.lat, newest.lon, st.gtfs_stop__lat, st.gtfs_stop__lon);
     if (d < bestD) {
       bestD = d;
       best = i;
     }
   });
-  if (bestD > AT_STATION_M) return null;
-  const delay = Math.round((t(loc.recorded_at_time) - t(ride[best].departure_time)) / MIN);
-  if (best === 0 && delay < 0) return null; // waiting at the origin before departure
-  if (best === ride.length - 1 && delay > 0) return null; // standing at the terminus after arrival
-  return delay;
+  if (bestD > AT_STATION_M) return { delay: null, observedAt: newestAt, frozen: false }; // between stations
+  const st = ride[best];
+  const arr = t(st.arrival_time);
+  const dep = t(st.departure_time);
+  const mins = (ms: number) => Math.round(ms / MIN);
+
+  if (best === 0) {
+    // At the origin: before departure time it is just waiting.
+    if (newestAt <= dep) return { delay: null, observedAt: newestAt, frozen: false };
+    const late = (newestAt - dep) / MIN;
+    if (late <= ORIGIN_FROZEN_MIN) return { delay: mins(newestAt - dep), observedAt: newestAt, frozen: false };
+    return { delay: null, observedAt: dep, frozen: true };
+  }
+  // If every fetched point is in this one place, we did not see it arrive.
+  const sawArrival = !wholeWindow;
+  if (!sawArrival && standingMin >= 60) return { delay: null, observedAt: runStartAt, frozen: true };
+  const arrivalDelay = mins(runStartAt - arr);
+  if (best === ride.length - 1) {
+    // Arrived. The delay is when it got here, which we only know if we saw it arrive.
+    return { delay: sawArrival ? arrivalDelay : null, observedAt: newestAt, frozen: false };
+  }
+  const dwellMin = (dep - arr) / MIN;
+  if (standingMin - dwellMin > FROZEN_EXTRA_MIN) {
+    // Frozen GPS: it got here `arrivalDelay` late; after that we know nothing.
+    return { delay: sawArrival ? arrivalDelay : null, observedAt: runStartAt, frozen: true };
+  }
+  // Really standing here: late by the arrival delay, or more if it is overstaying its departure time.
+  const overstay = mins(newestAt - dep);
+  return { delay: sawArrival ? Math.max(arrivalDelay, overstay) : overstay, observedAt: newestAt, frozen: false };
+}
+
+/** Delay from a single GPS point (see readLocations). */
+export function delayFromLocation(loc: VehicleLocationRow, ride: RideStopRow[]): number | null {
+  return readLocations([loc], ride).delay;
 }
 
 /** Train number from the SIRI journey ref "YYYY-MM-DD-<train>". */
@@ -305,7 +429,15 @@ export class StrideSource implements TripSource {
       const originRows = await this.stopsAt(f, start - 5 * MIN, end);
       // Trains leaving near the end of the window may arrive up to ~4 hours later.
       const destRows = originRows.length ? await this.stopsAt(d, start, end + 4 * 60 * MIN) : [];
-      const trips = targetedTrips(originRows, destRows, f, d, start, end);
+      let trips = targetedTrips(originRows, destRows, f, d, start, end);
+      if (trips.length === 0 && originRows.length && destRows.length) {
+        // No direct train: look for one change. Needs the full rides on both sides (two more queries).
+        const ids = (r: RideStopRow[]) => [...new Set(r.map((x) => x.gtfs_ride_id))];
+        // Only the part of each ride we can use: from the origin window to the latest arrival.
+        const originRides = await this.ridesById(ids(originRows), start - 5 * MIN, end + 4 * 60 * MIN);
+        const destRides = await this.ridesById(ids(destRows), start - 5 * MIN, end + 4 * 60 * MIN);
+        trips = transferTrips(originRides, destRides, f, d, start, end);
+      }
       this.searches.set(key, { at: this.clock(), start, end, trips });
       return trips;
     })();
@@ -315,6 +447,22 @@ export class StrideSource implements TripSource {
     } finally {
       this.inflight.delete(key);
     }
+  }
+
+  /** Full timetables of several rides in one query; also cached for live data. */
+  private async ridesById(ids: number[], from: number, to: number): Promise<Map<number, RideStopRow[]>> {
+    if (ids.length === 0) return new Map();
+    const rows = (await this.get(
+      this.url('/gtfs_ride_stops/list', {
+        gtfs_ride_ids: ids.join(','),
+        arrival_time_from: iso(from),
+        arrival_time_to: iso(to),
+        limit: 5000,
+      }),
+    )) as RideStopRow[];
+    const rides = groupRides(rows);
+    for (const [id, ride] of rides) if (!this.live.has(String(id))) this.live.set(String(id), { ride, delay: 0 });
+    return rides;
   }
 
   /** The whole ride's timetable, cached (also used to match live GPS data). */
@@ -380,20 +528,21 @@ export class StrideSource implements TripSource {
           siri_routes__line_ref: lineRef,
           siri_rides__scheduled_start_time_from: iso(rideStart - 2 * MIN),
           siri_rides__scheduled_start_time_to: iso(rideStart + 2 * MIN),
-          recorded_at_time_from: iso(Date.now() - 30 * MIN),
+          // An hour and a half of points (about one a minute), to see how long it has stood still.
+          recorded_at_time_from: iso(this.clock() - 90 * MIN),
           order_by: 'recorded_at_time desc',
-          limit: 1,
+          limit: 100,
         }),
       )) as VehicleLocationRow[];
       const loc = locs[0];
       if (!loc) continue;
 
       if (leg.trainNumber === `ride:${rideId}`) leg.trainNumber = trainNumberFromJourneyRef(loc.siri_ride__journey_ref) || leg.trainNumber;
-      const d = delayFromLocation(loc, state.ride);
-      if (d != null) state.delay = d; // between stations: keep the last known delay
+      const reading = readLocations(locs, state.ride);
+      if (reading.delay != null) state.delay = reading.delay; // between stations: keep the last known delay
       delays[leg.trainNumber] = state.delay;
-      const rec = t(loc.recorded_at_time);
-      newest = newest == null ? rec : Math.max(newest, rec);
+      // How old the information really is: for frozen GPS, when the train last moved.
+      newest = newest == null ? reading.observedAt : Math.max(newest, reading.observedAt);
     }
     // fetchedAt = when the GPS point was recorded, not when we asked: the data is minutes old.
     return { delays, fetchedAt: newest };
