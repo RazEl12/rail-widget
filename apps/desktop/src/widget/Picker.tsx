@@ -34,7 +34,18 @@ function StationInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const matches = useMemo(() => matchStations(stations, text).slice(0, 8), [stations, text]);
-  useEffect(() => setText(value?.name ?? ''), [value]);
+  // True when the value was cleared by our own typing: keep the typed text then.
+  const clearedByTyping = useRef(false);
+  // Closing on blur waits a moment so a click on a suggestion still lands; cancel it if focus comes back.
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (value == null && clearedByTyping.current) {
+      clearedByTyping.current = false;
+      return;
+    }
+    // Set from outside (e.g. "swap direction"): show it, or empty the field.
+    setText(value?.name ?? '');
+  }, [value]);
 
   const choose = (s: StationInfo) => {
     onChange(s);
@@ -53,13 +64,22 @@ function StationInput({
         autoFocus={autoFocus}
         placeholder="הקלד שם תחנה"
         onChange={(e) => {
+          if (closeTimer.current) clearTimeout(closeTimer.current);
           setText(e.target.value);
           setOpen(true);
           setActive(0);
-          if (value) onChange(null);
+          if (value) {
+            clearedByTyping.current = true;
+            onChange(null);
+          }
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onFocus={() => {
+          if (closeTimer.current) clearTimeout(closeTimer.current);
+          setOpen(true);
+        }}
+        onBlur={() => {
+          closeTimer.current = setTimeout(() => setOpen(false), 150);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setActive((a) => Math.min(a + 1, matches.length - 1));
           else if (e.key === 'ArrowUp') setActive((a) => Math.max(a - 1, 0));
@@ -81,7 +101,15 @@ function StationInput({
   );
 }
 
-export function Picker({ backend, onCancel }: { backend: RailBackend; onCancel?: () => void }) {
+export function Picker({
+  backend,
+  onSelect,
+  onCancel,
+}: {
+  backend: RailBackend;
+  onSelect: (trip: Trip) => void;
+  onCancel?: () => void;
+}) {
   const [stations, setStations] = useState<StationInfo[]>([]);
   const [from, setFrom] = useState<StationInfo | null>(null);
   const [to, setTo] = useState<StationInfo | null>(null);
@@ -170,7 +198,7 @@ export function Picker({ backend, onCancel }: { backend: RailBackend; onCancel?:
             const onWay = dep <= now;
             return (
               <li key={t.id}>
-                <button onClick={() => backend.selectTrip(t)}>
+                <button onClick={() => onSelect(t)}>
                   <span className="times">
                     {hhmm(dep)} ← {hhmm(arr)}
                   </span>
