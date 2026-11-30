@@ -1,0 +1,51 @@
+# Builds the apps: macOS (DMG + ZIP, Apple silicon and Intel) and Windows (installer .exe).
+# Run it by hand from the Actions tab ("Run workflow"), or push / create a tag like v0.2.0 to also
+# attach the files to a GitHub Release.
+# The apps are not signed by Apple / Microsoft: see the README for the first-launch steps.
+name: Build app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            script: dist
+            files: |
+              apps/desktop/release/*.dmg
+              apps/desktop/release/*.zip
+          - os: windows-latest
+            script: dist:win
+            files: apps/desktop/release/*.exe
+    runs-on: ${{ matrix.os }}
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rail-widget-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.files }}

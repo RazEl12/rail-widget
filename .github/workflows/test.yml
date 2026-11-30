@@ -1,0 +1,65 @@
+# Tests the app on Windows, macOS and Linux on every push and pull request:
+# unit tests, type checks, then the real desktop app (packaged) driven by a smoke test.
+# Screenshots of every step, and on Windows the installer, are uploaded as artifacts.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # Electron tests don't need Playwright's browsers.
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+      # Package the app the way users get it (asar, icons), without the installer.
+      - name: Package (Windows, with installer)
+        if: runner.os == 'Windows'
+        run: npm run dist:win
+      - name: Package (macOS / Linux)
+        if: runner.os != 'Windows'
+        run: npm run pack -w apps/desktop
+
+      - name: Linux display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: Smoke test (Windows / macOS)
+        if: runner.os != 'Linux'
+        run: npm run smoke
+      - name: Smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1440x900x24" npm run smoke
+
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ runner.os }}
+          path: smoke-screenshots/
+          if-no-files-found: ignore
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error

@@ -1,6 +1,8 @@
 # Rail Widget
 
-A small floating macOS widget that shows where you are on an Israel Railways train: which stations you are between, the next stop, when you arrive, and how late the train is. It stays on top of every window and keeps estimating your position when there is no signal.
+[![Test](https://github.com/RazEl12/rail-widget/actions/workflows/test.yml/badge.svg)](https://github.com/RazEl12/rail-widget/actions/workflows/test.yml)
+
+A small floating widget for **macOS and Windows** that shows where you are on an Israel Railways train: which stations you are between, the next stop, when you arrive, and how late the train is. It stays on top of every window and keeps estimating your position when there is no signal.
 
 Hebrew and English UI, switchable at any time.
 
@@ -10,16 +12,21 @@ Hebrew and English UI, switchable at any time.
 
 ## Quick start
 
-**Option A: download the app** (nothing else to install)
+**Option A: download the app** (nothing else to install). Files are on the [Releases](../../releases) page, or under *Artifacts* in the latest run of [Build app](../../actions/workflows/build.yml).
 
-1. Download the `.dmg` from [Releases](../../releases), or from the latest run of [Build macOS app](../../actions/workflows/build-mac.yml) under *Artifacts*. Pick `arm64` for Apple silicon Macs (M1 and later), `x64` for Intel Macs.
+*macOS*
+1. Download the `.dmg`: `arm64` for Apple silicon Macs (M1 and later), `x64` for Intel Macs.
 2. Drag **Rail Widget** to *Applications*.
 3. **First launch:** right-click the app → *Open* → *Open*. The app is not notarized by Apple, so macOS warns about it once. If macOS says the app is "damaged", run:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
    ```
 
-**Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer, e.g. `brew install node`)
+*Windows 10 / 11*
+1. Download `Rail-Widget-Setup-<version>.exe` and run it. It installs for your user only, no admin rights needed, and adds Start menu and desktop shortcuts.
+2. **SmartScreen** may say "Windows protected your PC", because the installer is not signed: click *More info* → *Run anyway*.
+
+**Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer: `brew install node` on macOS, `winget install OpenJS.NodeJS.LTS` on Windows)
 
 ```bash
 git clone https://github.com/RazEl12/rail-widget.git && cd rail-widget
@@ -42,8 +49,8 @@ npm start
 - **Delay:** "3 min late" or "On time". Times shown are the expected times, delay included.
 - **No signal?** The widget keeps estimating from the timetable and the last known delay, and shows how fresh its information is: green = up to date, orange = estimated, grey = uncertain (a range of stations instead of a point).
 - **Last route and favorites** are remembered; the search for your usual route is ready when you open the app.
-- **Menu bar:** a train icon with the minutes until you get off (or get off to change trains), even when the widget is hidden.
-- **Always on top**, including over full-screen apps and on every Space. Drag it anywhere.
+- **Menu bar / system tray:** a train icon with the minutes until you get off (or get off to change trains), even when the widget is hidden. On Windows the minutes show in the tray icon's tooltip, and a click on the icon shows or hides the widget.
+- **Always on top** of your editor, terminal and browser, also when they are maximized or full screen. Drag it anywhere; it comes back to a connected screen if you unplug a monitor.
 - **Minimize to a small train icon** <img src="docs/screenshots/07-mini.png" height="28" alt="Minimized widget"> that stays out of the way and shows the minutes until your next action: departure, getting off to change trains, the next train, or getting off at your destination. Click it to open the widget; the minimize button next to × shrinks it again.
 
 | All stops | No signal for a while | Trip with a change |
@@ -69,6 +76,13 @@ Switch language with the **עב / EN** button in the picker. The first time, the
 - Only one copy runs at a time. Before starting an updated version (after `git pull`), press *Quit*, otherwise the old copy just comes back to the front.
 - Still stuck on screen for some reason? `pkill -9 -f rail-widget`
 - To remove: delete the app, and optionally its settings in `~/Library/Application Support/@rail/desktop`.
+
+### On Windows
+
+- The train icon is in the system tray next to the clock (it may be under the **^** arrow; drag it out to keep it visible). Hover it for the countdown, click it to show or hide the widget, right-click for the menu.
+- **Virtual desktops:** Windows has no way for an app to appear on all desktops by itself. Open *Task View* (Win+Tab), right-click the widget → **Show this window on all desktops**.
+- To remove it: *Settings → Apps → Installed apps → Rail Widget → Uninstall*. Settings are in `%APPDATA%\@rail\desktop`.
+- Stuck window? `taskkill /F /IM "Rail Widget.exe"` (or `taskkill /F /IM electron.exe` when running from source).
 
 ## Where the data comes from
 
@@ -110,7 +124,7 @@ A search is two small queries: the trains stopping at your departure station and
 - [x] Downloadable macOS app (GitHub Actions)
 - [x] Trips with one change in search
 - [ ] GPS position between stations
-- [ ] Windows
+- [x] Windows (installer, tray, tested in CI)
 - [ ] Control from a phone
 
-Not yet tested on a Mac: behaviour over full-screen apps and Spaces, the single-instance lock, and the downloaded app. Development and tests ran on Linux and in a browser.
+Every push runs the [Test](../../actions/workflows/test.yml) workflow: unit tests, then the packaged desktop app on Windows, macOS and Linux, driven through the whole flow (pick stations, pick a train, all stops, minimize, reopen), with screenshots of each step. Not covered by it: SmartScreen / Gatekeeper on first install, the tray icon on light and dark taskbars, and unplugging a monitor.
