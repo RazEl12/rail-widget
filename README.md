@@ -1,6 +1,6 @@
 # Rail Widget
 
-[![Test](https://github.com/RazEl12/rail-widget/actions/workflows/test.yml/badge.svg)](https://github.com/RazEl12/rail-widget/actions/workflows/test.yml)
+[![Test](https://github.com/RazElezra/rail-widget/actions/workflows/test.yml/badge.svg)](https://github.com/RazElezra/rail-widget/actions/workflows/test.yml)
 
 A small floating widget for **macOS and Windows** that shows where you are on an Israel Railways train: which stations you are between, the next stop, when you arrive, and how late the train is. It stays on top of every window and keeps estimating your position when there is no signal.
 
@@ -12,7 +12,7 @@ Hebrew and English UI, switchable at any time.
 
 ## Download
 
-| [**⬇ Windows 10 / 11**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget.exe) | [**⬇ Mac with Apple silicon**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget-arm64.dmg) | [**⬇ Mac with Intel**](https://github.com/RazEl12/rail-widget/releases/latest/download/Rail-Widget-x64.dmg) |
+| [**⬇ Windows 10 / 11**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget.exe) | [**⬇ Mac with Apple silicon**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget-arm64.dmg) | [**⬇ Mac with Intel**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget-x64.dmg) |
 |:---:|:---:|:---:|
 | `Rail-Widget.exe` | `Rail-Widget-arm64.dmg` (M1 and later) | `Rail-Widget-x64.dmg` |
 
@@ -44,7 +44,7 @@ These links always download the latest release. Not sure which Mac you have? App
 **Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer: `brew install node` on macOS, `winget install OpenJS.NodeJS.LTS` on Windows)
 
 ```bash
-git clone https://github.com/RazEl12/rail-widget.git && cd rail-widget
+git clone https://github.com/RazElezra/rail-widget.git && cd rail-widget
 ```
 
 ```bash
