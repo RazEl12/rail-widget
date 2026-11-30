@@ -101,6 +101,8 @@ def estimate(v):
         delay = round((parse(v["recorded_at_time"]) - parse(near["departure_time"])).total_seconds() / 60)
         if near is sched[0] and delay < 0:
             delay = None  # standing at the origin before its departure time: not early, just waiting
+        if near is sched[-1] and delay is not None and delay > 0:
+            delay = None  # standing at the terminus after arriving: the "delay" would just keep growing
     return {"sched": sched, "near": near, "near_m": round(d), "delay_min": delay}
 
 
@@ -112,7 +114,12 @@ def cmd_live():
         age = round((now - parse(v["recorded_at_time"])).total_seconds() / 60)
         e = estimate(v)
         where = f"{e['near_m']}m from {e['near']['gtfs_stop__name']}" if e else "schedule not matched"
-        delay = f"delay ~{e['delay_min']} min" if e and e["delay_min"] is not None else "delay: n/a (between stations)"
+        if e and e["delay_min"] is not None:
+            delay = f"delay ~{e['delay_min']} min"
+        elif e and e["near_m"] < 500:
+            delay = "at origin/terminus"
+        else:
+            delay = "delay: n/a (between stations)"
         route = e["sched"][0]["gtfs_route__route_long_name"] if e else ""
         print(
             f"ride {v['siri_ride__journey_ref']:<18} {route}\n"

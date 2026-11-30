@@ -89,7 +89,11 @@ Raw Stride record (`/siri_vehicle_locations/list`), trimmed:
  "siri_ride__vehicle_ref":"27"}
 ```
 
-**ASSESSMENT:** the number after the date in `journey_ref` (here `27`) looks like the train number. I have not confirmed this.
+**Train number:**
+- **VERIFIED-SOURCE:** for rail, MOT SIRI puts the train number in `DatedVehicleJourneyRef` and mirrors it in `PublishedLineName` (better-rail `apps/api/src/siri/correlate.ts`: *"Rail visits put the train number in DatedVehicleJourneyRef (and mirror it in PublishedLineName)"*).
+- **ASSESSMENT:** Stride's `journey_ref` (`2026-11-30-27`) looks like `DataFrameRef-DatedVehicleJourneyRef`, which would make `27` the train number. Not confirmed in Stride's own code.
+
+**Caveat on delay estimates:** they come from a heuristic match between a GPS point and the timetable. In one run, a row showed `delay ~64 min` at Ofakim. Treat estimates above about 30 minutes as probably a wrong ride match, not a real delay.
 
 ## 6. A specific station
 
