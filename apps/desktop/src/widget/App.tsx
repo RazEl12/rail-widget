@@ -4,6 +4,7 @@ import type { WidgetState } from '../shared';
 import { demoBackend } from './backend';
 import { Picker } from './Picker';
 import { Widget } from './Widget';
+import { Mini } from './Mini';
 import { DICTS, LangContext, defaultLang, type Lang } from './i18n';
 
 /**
@@ -16,6 +17,7 @@ export function App() {
   const [picking, setPicking] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [lang, setLangState] = useState<Lang>(defaultLang());
+  const [mini, setMiniState] = useState(false);
   // Id of a trip just chosen in the picker, until the backend confirms it.
   const pending = useRef<string | null>(null);
 
@@ -31,7 +33,10 @@ export function App() {
       setState(s);
     });
     backend.requestState();
-    backend.prefs().then((p) => p.lang && setLangState(p.lang));
+    backend.prefs().then((p) => {
+      if (p.lang) setLangState(p.lang);
+      if (p.mini) setMiniState(true);
+    });
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
   }, [backend]);
@@ -41,6 +46,10 @@ export function App() {
     document.documentElement.dir = DICTS[lang].dir;
     document.documentElement.lang = lang;
   }, [lang]);
+  const setMini = (m: boolean) => {
+    setMiniState(m);
+    void backend.setMini(m);
+  };
   const changeLang = (l: Lang) => {
     setLangState(l);
     void backend.setLang(l);
@@ -63,10 +72,24 @@ export function App() {
     }
   };
 
+  if (mini) {
+    return (
+      <LangContext.Provider value={lang}>
+        <Mini trip={state?.trip ?? null} realtime={state?.realtime ?? { delays: {}, fetchedAt: null }} thresholds={state?.thresholds} now={now} onExpand={() => setMini(false)} />
+      </LangContext.Provider>
+    );
+  }
+
   if (!state?.trip || picking) {
     return (
       <LangContext.Provider value={lang}>
-        <Picker backend={backend} onSelect={choose} onCancel={state?.trip ? () => setPicking(false) : undefined} onLang={changeLang} />
+        <Picker
+          backend={backend}
+          onSelect={choose}
+          onCancel={state?.trip ? () => setPicking(false) : undefined}
+          onLang={changeLang}
+          onMinimize={() => setMini(true)}
+        />
       </LangContext.Provider>
     );
   }
@@ -81,6 +104,7 @@ export function App() {
       onChange={() => setPicking(true)}
       onEnd={() => backend.clearTrip()}
       onQuit={() => backend.quit()}
+      onMinimize={() => setMini(true)}
       checkedAt={state.checkedAt}
     />
     </LangContext.Provider>

@@ -22,6 +22,8 @@ export interface Prefs {
   favorites: Route[];
   /** UI language; unset = follow the system language. */
   lang?: 'he' | 'en';
+  /** Shown as a small round train icon instead of the full widget. */
+  mini?: boolean;
 }
 
 /** Everything the UI needs from the backend: Electron main (via preload) or the browser demo. */
@@ -39,6 +41,8 @@ export interface RailBackend {
   /** Add or remove a favorite route; returns the new prefs. */
   toggleFavorite(route: Route): Promise<Prefs>;
   setLang(lang: 'he' | 'en'): Promise<void>;
+  /** Shrink the window to the small train icon, or open it again. */
+  setMini(mini: boolean): Promise<void>;
   hide(): void;
   /** Quit the app completely (× only hides it). */
   quit(): void;

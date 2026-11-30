@@ -84,8 +84,9 @@ function updateTrayTitle() {
 async function createWindow() {
   const saved = await readJson<Electron.Rectangle>(boundsFile());
   const area = screen.getPrimaryDisplay().workArea;
-  const width = 300;
-  const height = 420;
+  const startMini = (await readPrefs()).mini === true;
+  const width = startMini ? 76 : 300;
+  const height = startMini ? 76 : 420;
 
   win = new BrowserWindow({
     width,
@@ -213,6 +214,22 @@ ipcMain.handle('toggle-favorite', async (_e, route: Route) => {
   return next;
 });
 ipcMain.on('quit', () => app.quit());
+
+/** Window widths: the full widget, and the small round train icon. */
+const FULL_WIDTH = 300;
+const MINI_WIDTH = 76;
+function applyMini(mini: boolean) {
+  if (!win) return;
+  const b = win.getBounds();
+  const width = mini ? MINI_WIDTH : FULL_WIDTH;
+  if (b.width === width) return;
+  // Keep the right edge where it is (the widget usually sits at the right of the screen).
+  win.setBounds({ x: b.x + b.width - width, y: b.y, width, height: b.height });
+}
+ipcMain.handle('set-mini', async (_e, mini: boolean) => {
+  applyMini(mini);
+  await writePrefs({ ...(await readPrefs()), mini });
+});
 ipcMain.handle('set-lang', async (_e, l: 'he' | 'en') => {
   lang = l;
   await writePrefs({ ...(await readPrefs()), lang: l });
@@ -229,7 +246,7 @@ ipcMain.on('hide', () => win?.hide());
 ipcMain.on('resize', (_e, height: number) => {
   if (!win || !Number.isFinite(height)) return;
   const [w] = win.getSize();
-  win.setSize(w, Math.min(Math.max(Math.ceil(height), 120), 900));
+  win.setSize(w, Math.min(Math.max(Math.ceil(height), 60), 900));
 });
 
 app.whenReady().then(async () => {

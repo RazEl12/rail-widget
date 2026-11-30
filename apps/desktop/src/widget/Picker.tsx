@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trip } from '@rail/core';
 import { CITY_EN, stationName, type StationInfo } from '@rail/data';
 import type { Prefs, RailBackend, Route } from '../shared';
-import { IconClose, IconStar, IconSwap } from './Icons';
+import { IconClose, IconMinimize, IconStar, IconSwap } from './Icons';
 import { useLang, useT, type Lang } from './i18n';
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s'"״׳\-–/.()]/g, '');
@@ -116,11 +116,13 @@ export function Picker({
   onSelect,
   onCancel,
   onLang,
+  onMinimize,
 }: {
   backend: RailBackend;
   onSelect: (trip: Trip) => void;
   onCancel?: () => void;
   onLang: (lang: Lang) => void;
+  onMinimize: () => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -191,6 +193,9 @@ export function Picker({
           </button>
           <button className="text quiet" onClick={() => backend.quit()} title={t.quitTitle}>
             {t.quit}
+          </button>
+          <button className="icon" onClick={onMinimize} title={t.minimize} aria-label={t.minimize}>
+            <IconMinimize />
           </button>
           <button className="icon" onClick={() => backend.hide()} title={t.hide}>
             <IconClose />

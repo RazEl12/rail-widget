@@ -14,7 +14,7 @@ fs.mkdirSync(out, { recursive: true });
 // What the script types and clicks, per language.
 const T = {
   en: {
-    from: 'Haifa', to: 'Tel Aviv', pick: 'Tel Aviv Center', save: 'Save route', all: 'All stops',
+    from: 'Haifa', to: 'Tel Aviv', pick: 'Tel Aviv Center', save: 'Save route', all: 'All stops', minimize: 'Minimize to an icon',
     steps: [
       ['Pick stations', 'Type a station or a city, in Hebrew or English'],
       ['Pick a train', 'Direct trains in the next hours; favourites in one click'],
@@ -22,7 +22,7 @@ const T = {
     ],
   },
   he: {
-    from: 'חיפה מרכז', to: 'תל אביב', pick: 'תל אביב מרכז', save: 'שמור מסלול', all: 'כל התחנות',
+    from: 'חיפה מרכז', to: 'תל אביב', pick: 'תל אביב מרכז', save: 'שמור מסלול', all: 'כל התחנות', minimize: 'מזער לאייקון',
     steps: [
       ['בוחרים תחנות', 'מקלידים שם או עיר, בעברית או באנגלית'],
       ['בוחרים רכבת', 'רכבות ישירות בשעות הקרובות. מועדפים בלחיצה'],
@@ -73,6 +73,14 @@ const T = {
   await shot(p, '03-widget');
   await p.getByRole('button', { name: T.all }).click();
   await shot(p, '04-all-stations');
+  // 7: minimized to the small train icon
+  await p.getByRole('button', { name: T.minimize }).click();
+  await p.waitForSelector('.mini');
+  await p.mouse.move(0, 0);
+  await p.waitForTimeout(500);
+  const mb = await p.locator('.mini').boundingBox();
+  await p.screenshot({ omitBackground: true, path: `${out}/07-mini.png`, clip: { x: Math.max(0, mb.x - 12), y: 0, width: Math.ceil(mb.width + 24), height: Math.ceil(mb.y + mb.height + 14) } });
+  console.log('07-mini', p.errs.length ? p.errs : 'ok');
   // 5: no signal for a long time
   p = await page('ago=40&stale=25');
   await p.waitForSelector('.w');

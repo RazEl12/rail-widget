@@ -15,3 +15,17 @@ export const IconSearch = ({ size = 15, title }: P) => svg(size, title, <><circl
 export const IconList = ({ size = 15, title }: P) => svg(size, title, <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />);
 export const IconRoute = ({ size = 15, title }: P) => svg(size, title, <><circle cx="4" cy="4" r="1.8" /><circle cx="12" cy="12" r="1.8" /><path d="M5.8 4H10a2 2 0 010 4H6a2 2 0 000 4h4.2" /></>);
 export const IconPower = ({ size = 15, title }: P) => svg(size, title, <path d="M8 2v6M4.6 4.2a5 5 0 106.8 0" />);
+export const IconMinimize = ({ size = 14, title }: P) => svg(size, title, <path d="M9.5 2.5v4h4M6.5 13.5v-4h-4M9.5 6.5L14 2M6.5 9.5L2 14" />);
+/** Front view of a train (same drawing as the menu bar icon). */
+export const IconTrain = ({ size = 22, title }: P) =>
+  svg(
+    size,
+    title,
+    <>
+      <rect x="3.5" y="1.5" width="9" height="10" rx="2.5" />
+      <rect x="5" y="3.5" width="6" height="3" rx="0.8" fill="currentColor" stroke="none" />
+      <circle cx="5.8" cy="9" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="10.2" cy="9" r="0.95" fill="currentColor" stroke="none" />
+      <path d="M5.5 11.5L4 14.5M10.5 11.5L12 14.5" />
+    </>,
+  );

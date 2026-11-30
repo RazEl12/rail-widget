@@ -66,6 +66,8 @@ const he = {
   hideStations: 'הסתר תחנות',
   otherTrip: 'נסיעה אחרת',
   end: 'סיום',
+  minimize: 'מזער לאייקון',
+  expand: 'פתח',
   langToggle: 'EN',
   langToggleTitle: 'English',
 };
@@ -131,6 +133,8 @@ const en: Dict = {
   hideStations: 'Hide stops',
   otherTrip: 'Other trip',
   end: 'Done',
+  minimize: 'Minimize to an icon',
+  expand: 'Open',
   langToggle: 'עב',
   langToggleTitle: 'עברית',
 };
