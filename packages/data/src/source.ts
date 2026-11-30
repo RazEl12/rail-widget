@@ -18,4 +18,6 @@ export interface StationInfo {
   name: string;
   /** City, when the station name does not say it (e.g. "השלום" is in Tel Aviv). Used for search. */
   city?: string;
+  /** English name. */
+  en?: string;
 }

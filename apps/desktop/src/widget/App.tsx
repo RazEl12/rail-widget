@@ -4,6 +4,7 @@ import type { WidgetState } from '../shared';
 import { demoBackend } from './backend';
 import { Picker } from './Picker';
 import { Widget } from './Widget';
+import { DICTS, LangContext, defaultLang, type Lang } from './i18n';
 
 /**
  * In Electron the backend is the main process (window.rail, live data).
@@ -14,6 +15,7 @@ export function App() {
   const [state, setState] = useState<WidgetState | null>(null);
   const [picking, setPicking] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [lang, setLangState] = useState<Lang>(defaultLang());
   // Id of a trip just chosen in the picker, until the backend confirms it.
   const pending = useRef<string | null>(null);
 
@@ -29,9 +31,20 @@ export function App() {
       setState(s);
     });
     backend.requestState();
+    backend.prefs().then((p) => p.lang && setLangState(p.lang));
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
   }, [backend]);
+
+  // Text direction and language of the whole page follow the chosen language.
+  useLayoutEffect(() => {
+    document.documentElement.dir = DICTS[lang].dir;
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const changeLang = (l: Lang) => {
+    setLangState(l);
+    void backend.setLang(l);
+  };
 
   // Keep the window exactly as tall as the card.
   useLayoutEffect(() => {
@@ -51,9 +64,14 @@ export function App() {
   };
 
   if (!state?.trip || picking) {
-    return <Picker backend={backend} onSelect={choose} onCancel={state?.trip ? () => setPicking(false) : undefined} />;
+    return (
+      <LangContext.Provider value={lang}>
+        <Picker backend={backend} onSelect={choose} onCancel={state?.trip ? () => setPicking(false) : undefined} onLang={changeLang} />
+      </LangContext.Provider>
+    );
   }
   return (
+    <LangContext.Provider value={lang}>
     <Widget
       trip={state.trip}
       realtime={state.realtime}
@@ -65,5 +83,6 @@ export function App() {
       onQuit={() => backend.quit()}
       checkedAt={state.checkedAt}
     />
+    </LangContext.Provider>
   );
 }

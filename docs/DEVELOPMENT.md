@@ -33,6 +33,7 @@ npm run dist     # על Mac: apps/desktop/release/*.dmg + *.zip
 | `?ago=40` | פותח ישר נסיעה שיצאה לפני 40 דקות. בלי הפרמטר נפתח חלון הבחירה |
 | `?stale=20` | הנתון בן 20 דקות. מעל 15 מוצג "לא ודאי" |
 | `?transfer` | נסיעה עם החלפת רכבת |
+| `?lang=en` / `?lang=he` | שפת הממשק. בלי הפרמטר: לפי שפת הדפדפן |
 | `?tick` | שולח עדכון כל שנייה וחיפוש לוקח 2.5 שניות, כמו באפליקציה האמיתית |
 
 ## בדיקות בדפדפן וצילומי מסך
@@ -41,7 +42,8 @@ npm run dist     # על Mac: apps/desktop/release/*.dmg + *.zip
 
 ```bash
 node apps/desktop/scripts/picker-check.cjs     # מסלול הבחירה: החלון לא נסגר מעדכונים, החלפת רכבת, עריכת תחנה
-node apps/desktop/scripts/screenshots.cjs      # צילומי מסך במצב כהה ל-docs/screenshots
+node apps/desktop/scripts/screenshots.cjs en   # צילומי מסך באנגלית, במצב כהה, ל-docs/screenshots
+node apps/desktop/scripts/screenshots.cjs he   # בעברית, ל-docs/screenshots/he
 ```
 
 `picker-check` נכתב בעקבות באג: חלון הבחירה נסגר מעצמו בכל עדכון בזמן אמת. הסקריפט מוודא שזה לא חוזר.
@@ -55,6 +57,10 @@ npx tsx -e "import('./packages/data/src/stride.ts').then(async m => console.log(
 ```
 
 תחנות ששמן לא כולל את העיר מקבלות שדה `city` (טבלת `CITY_BY_CODE` ב-`stride.ts`), כדי שחיפוש לפי עיר ימצא גם אותן. למשל "השלום" נמצאת בתל אביב.
+
+## שפות
+
+כל הטקסטים של הממשק נמצאים ב-`apps/desktop/src/widget/i18n.ts` (עברית ואנגלית). שמות התחנות באנגלית נמצאים ב-`stations.ts` (שדה `en`), והתצוגה עוברת דרך `stationName()`. השפה נשמרת ב-`prefs.json`, וכיוון הטקסט (RTL/LTR) מתחלף יחד איתה. לכן ה-CSS משתמש במאפיינים לוגיים (`inset-inline-start` ולא `right`).
 
 ## מבנה הקוד
 

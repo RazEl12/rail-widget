@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'el
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { estimatePosition, nextPollDelay, type Realtime, type Trip } from '@rail/core';
-import { FixtureSource, StrideSource, type StationInfo, type TripSource } from '@rail/data';
+import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 
 // One copy only: starting the app again shows the running copy instead of opening a second one.
@@ -27,6 +27,8 @@ const thresholds = demo ? undefined : { liveForMinutes: 10, estimatedForMinutes:
 
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** UI language for the menu bar (the window gets it from prefs itself). */
+let lang: 'he' | 'en' = app.getLocale().toLowerCase().startsWith('he') ? 'he' : 'en';
 let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
 
 const dataFile = () => path.join(app.getPath('userData'), 'current-trip.json');
@@ -70,8 +72,10 @@ function updateTrayTitle() {
     const p = estimatePosition(trip, now, state.realtime, state.thresholds);
     if (p.state === 'arrived') return tray.setTitle('');
     const target = p.state === 'before' ? trip.legs[0].stops[0].departure! + (state.realtime.delays[trip.legs[0].trainNumber] ?? 0) * 60_000 : p.nextEta;
-    const name = trip.legs[p.next.leg].stops[p.next.stop].name;
-    tray.setTitle(` ${Math.max(0, Math.round((target - now) / 60_000))}′ ${p.state === 'before' ? 'ליציאה' : name}`);
+    const s = trip.legs[p.next.leg].stops[p.next.stop];
+    const name = stationName(s.stationId, s.name, lang);
+    const label = p.state === 'before' ? (lang === 'he' ? 'ליציאה' : 'to departure') : name;
+    tray.setTitle(` ${Math.max(0, Math.round((target - now) / 60_000))}′ ${label}`);
   } catch {
     tray.setTitle('');
   }
@@ -119,11 +123,16 @@ function createTray() {
   tray.setToolTip('Rail widget');
   setInterval(updateTrayTitle, 30_000);
   updateTrayTitle();
-  tray.setContextMenu(
+  buildTrayMenu();
+}
+
+function buildTrayMenu() {
+  const he = lang === 'he';
+  tray?.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'הצג / הסתר', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
+      { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
       { type: 'separator' },
-      { label: 'יציאה', role: 'quit' },
+      { label: he ? 'יציאה' : 'Quit', role: 'quit' },
     ]),
   );
 }
@@ -204,6 +213,12 @@ ipcMain.handle('toggle-favorite', async (_e, route: Route) => {
   return next;
 });
 ipcMain.on('quit', () => app.quit());
+ipcMain.handle('set-lang', async (_e, l: 'he' | 'en') => {
+  lang = l;
+  await writePrefs({ ...(await readPrefs()), lang: l });
+  buildTrayMenu();
+  updateTrayTitle();
+});
 ipcMain.handle('clear-trip', async () => {
   state = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
   await fs.rm(dataFile(), { force: true });
@@ -220,6 +235,7 @@ ipcMain.on('resize', (_e, height: number) => {
 app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.hide();
   await loadTrip();
+  lang = (await readPrefs()).lang ?? lang;
   await createWindow();
   createTray();
   void poll();

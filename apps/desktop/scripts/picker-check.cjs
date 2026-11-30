@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   const results = {};
   const pick = async (input, text) => { await p.locator('.field input').nth(input).fill(text); await p.locator('.suggest li').first().click(); };
-  await p.goto(base + '?tick&ago=40');
+  await p.goto(base + '?lang=he&tick&ago=40');
   await p.waitForSelector('.w');
   const firstDep = await p.locator('.legs .dest .tm').last().textContent();
   await p.getByRole('button', { name: 'נסיעה אחרת' }).click();

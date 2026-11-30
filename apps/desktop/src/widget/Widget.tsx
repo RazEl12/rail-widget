@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { compareRef, estimatePosition, type EstimateOptions, type Position, type Realtime, type StopRef, type Trip } from '@rail/core';
+import { stationName } from '@rail/data';
 import { IconClose, IconList, IconPower, IconRoute } from './Icons';
+import { useLang, useT, type T } from './i18n';
 
 const MIN = 60_000;
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 const mins = (ms: number) => Math.max(0, Math.round(ms / MIN));
 
 interface Row {
@@ -16,13 +17,13 @@ interface Row {
 }
 
 /** One row per station; a transfer station appears once, with the next train's departure. */
-function buildRows(trip: Trip, rt: Realtime): Row[] {
+function buildRows(trip: Trip, rt: Realtime, nm: (code: string, fallback: string) => string): Row[] {
   const rows: Row[] = [];
   trip.legs.forEach((leg, l) => {
     const d = (rt.delays[leg.trainNumber] ?? 0) * MIN;
     leg.stops.forEach((s, i) => {
       if (l > 0 && i === 0) return;
-      const row: Row = { ref: { leg: l, stop: i }, name: s.name, time: (s.arrival ?? s.departure)! + d, isDest: false };
+      const row: Row = { ref: { leg: l, stop: i }, name: nm(s.stationId, s.name), time: (s.arrival ?? s.departure)! + d, isDest: false };
       const nextLeg = trip.legs[l + 1];
       if (i === leg.stops.length - 1 && nextLeg) {
         row.transfer = { train: nextLeg.trainNumber, dep: nextLeg.stops[0].departure! + (rt.delays[nextLeg.trainNumber] ?? 0) * MIN };
@@ -35,42 +36,42 @@ function buildRows(trip: Trip, rt: Realtime): Row[] {
 }
 
 /** The one number that matters right now, and what it counts down to. */
-function headline(p: Position, name: (r: StopRef) => string, now: number, departs: number, dest: string): { value: string; label: string } {
+function headline(t: T, p: Position, name: (r: StopRef) => string, now: number, departs: number, dest: string): { value: string; label: string } {
   const approx = p.range ? '~' : '';
   switch (p.state) {
     case 'before':
-      return { value: String(mins(departs - now)), label: `דק׳ ליציאה מ${name(p.at)}` };
+      return { value: String(mins(departs - now)), label: t.toDeparture(name(p.at)) };
     case 'transfer':
-      return { value: String(mins(p.nextEta - now)), label: `דק׳ ל${name(p.next)}, אחרי החלפה` };
+      return { value: String(mins(p.nextEta - now)), label: t.toAfterChange(name(p.next)) };
     case 'arrived':
-      return { value: '', label: `הגעת ל${dest}` };
+      return { value: '', label: t.arrivedAt(dest) };
     default:
-      return { value: approx + mins(p.nextEta - now), label: `דק׳ ל${name(p.next)}` };
+      return { value: approx + mins(p.nextEta - now), label: t.toStop(name(p.next)) };
   }
 }
 
 /** Where the train is, in words. */
-function whereNow(p: Position, name: (r: StopRef) => string): string {
-  if (p.range) return `כנראה בין ${name(p.range.from)} ל${name(p.range.to)}`;
+function whereNow(t: T, p: Position, name: (r: StopRef) => string): string {
+  if (p.range) return t.probablyBetween(name(p.range.from), name(p.range.to));
   switch (p.state) {
     case 'before':
-      return `ממתינה ב${name(p.at)}`;
+      return t.waitingAt(name(p.at));
     case 'dwelling':
-      return `עומדת ב${name(p.at)}`;
+      return t.standingAt(name(p.at));
     case 'moving':
-      return `בין ${name(p.at)} ל${name(p.next)}`;
+      return t.between(name(p.at), name(p.next));
     case 'transfer':
-      return `החלפת רכבת ב${name(p.at)}`;
+      return t.changingAt(name(p.at));
     case 'arrived':
       return '';
   }
 }
 
-function freshness(p: Position): string {
-  if (p.staleMinutes == null) return 'לפי לוח זמנים';
-  if (p.staleMinutes < 1) return 'מיקום עדכני';
-  const ago = `מיקום מלפני ${Math.round(p.staleMinutes)} דק׳`;
-  return p.confidence === 'live' ? ago : p.confidence === 'estimated' ? `משוער, ${ago}` : `לא ודאי, ${ago}`;
+function freshness(t: T, p: Position): string {
+  if (p.staleMinutes == null) return t.scheduleOnly;
+  if (p.staleMinutes < 1) return t.fresh;
+  const ago = t.ago(Math.round(p.staleMinutes));
+  return p.confidence === 'live' ? ago : p.confidence === 'estimated' ? t.estimated(ago) : t.uncertain(ago);
 }
 
 export function Widget({
@@ -95,9 +96,13 @@ export function Widget({
   checkedAt?: number | null;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const t = useT();
+  const lang = useLang();
+  const hhmm = (ms: number) => new Date(ms).toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const nm = (code: string, fallback: string) => stationName(code, fallback, lang);
   const p = estimatePosition(trip, now, realtime, thresholds);
   const stop = (r: StopRef) => trip.legs[r.leg].stops[r.stop];
-  const name = (r: StopRef) => stop(r).name;
+  const name = (r: StopRef) => nm(stop(r).stationId, stop(r).name);
   const first = trip.legs[0].stops[0];
   const lastLeg = trip.legs[trip.legs.length - 1];
   const last = lastLeg.stops[lastLeg.stops.length - 1];
@@ -111,9 +116,10 @@ export function Widget({
   const xferLeg = trip.legs.findIndex((_, l) => l > 0 && l > p.at.leg);
   const xfer = xferLeg > 0 ? { at: trip.legs[xferLeg].stops[0], train: trip.legs[xferLeg].trainNumber } : null;
   const xferDep = xfer ? xfer.at.departure! + (realtime.delays[xfer.train] ?? 0) * MIN : 0;
-  const head = headline(p, name, now, departs, last.name);
+  const lastName = nm(last.stationId, last.name);
+  const head = headline(t, p, name, now, departs, lastName);
 
-  const rows = buildRows(trip, realtime);
+  const rows = buildRows(trip, realtime, nm);
   // The first stop of a later leg is the transfer station, shown as the last row of the previous leg.
   const norm = (r: StopRef): StopRef => (r.leg > 0 && r.stop === 0 ? { leg: r.leg - 1, stop: trip.legs[r.leg - 1].stops.length - 1 } : r);
   const at = norm(p.at);
@@ -131,9 +137,9 @@ export function Widget({
     <div className="card w">
       <header className="drag">
         <span className="route">
-          {first.name} <span className="arrow">←</span> {last.name}
+          {nm(first.stationId, first.name)} <span className="arrow">{t.dir === 'rtl' ? '←' : '→'}</span> {lastName}
         </span>
-        <button className="nodrag icon" onClick={onHide} title="הסתר (נשאר בשורת התפריטים)">
+        <button className="nodrag icon" onClick={onHide} title={t.hide}>
           <IconClose />
         </button>
       </header>
@@ -142,59 +148,59 @@ export function Widget({
         {head.value && <span className={`big ${conf}`}>{head.value}</span>}
         <span className={head.value ? 'unit' : 'unit done'}>{head.label}</span>
       </div>
-      {whereNow(p, name) && <div className="where">{whereNow(p, name)}</div>}
+      {whereNow(t, p, name) && <div className="where">{whereNow(t, p, name)}</div>}
 
       <div className={`strip ${conf}`} aria-hidden>
         <div className="rail" />
         <div className="rail passed" style={{ width: `${p.tripProgress * 100}%` }} />
-        {rangeFrac && <div className="span" style={{ right: `${rangeFrac.a * 100}%`, width: `${(rangeFrac.b - rangeFrac.a) * 100}%` }} />}
+        {rangeFrac && <div className="span" style={{ insetInlineStart: `${rangeFrac.a * 100}%`, width: `${(rangeFrac.b - rangeFrac.a) * 100}%` }} />}
         {rows.map((r) => (
           <i
             key={`${r.ref.leg}-${r.ref.stop}`}
             className={`tick${compareRef(r.ref, at) <= 0 ? ' on' : ''}${r.transfer ? ' x' : ''}`}
-            style={{ right: `${frac(r.time) * 100}%` }}
+            style={{ insetInlineStart: `${frac(r.time) * 100}%` }}
           />
         ))}
-        {!range && p.state !== 'arrived' && <b className="train" style={{ right: `${p.tripProgress * 100}%` }} />}
+        {!range && p.state !== 'arrived' && <b className="train" style={{ insetInlineStart: `${p.tripProgress * 100}%` }} />}
       </div>
 
       <dl className="legs">
         {p.state !== 'arrived' && !nextIsDest && (
           <div>
-            <dt>הבאה</dt>
-            <dd className="st">{stop(p.next).name}</dd>
+            <dt>{t.next}</dt>
+            <dd className="st">{name(p.next)}</dd>
             <dd className="tm">{hhmm(p.nextEta)}</dd>
           </div>
         )}
         {xfer && p.state !== 'transfer' && (
           <div>
-            <dt>החלפה</dt>
+            <dt>{t.change}</dt>
             <dd className="st">
-              {xfer.at.name}
-              {/^\d+$/.test(xfer.train) && <small> רכבת {xfer.train}</small>}
+              {nm(xfer.at.stationId, xfer.at.name)}
+              {/^\d+$/.test(xfer.train) && <small> {t.train(xfer.train)}</small>}
             </dd>
             <dd className="tm">{hhmm(xferDep)}</dd>
           </div>
         )}
         <div className="dest">
-          <dt>יעד</dt>
-          <dd className="st">{last.name}</dd>
+          <dt>{t.dest}</dt>
+          <dd className="st">{lastName}</dd>
           <dd className="tm">{hhmm(p.destinationEta)}</dd>
         </div>
       </dl>
 
       <div className="status">
         <span className={`delay ${delay == null ? 'none' : late ? 'late' : 'ok'}`}>
-          {delay == null ? 'אין נתון עיכוב' : late ? `עיכוב ${delay} דק׳` : 'בזמן'}
+          {delay == null ? t.noDelay : late ? t.late(delay) : t.onTime}
         </span>
         <span className={`fresh ${conf}`}>
           <i />
-          {freshness(p)}
+          {freshness(t, p)}
         </span>
-        {/^\d+$/.test(curTrain) && <span className="muted">רכבת {curTrain}</span>}
+        {/^\d+$/.test(curTrain) && <span className="muted">{t.train(curTrain)}</span>}
         {checkedAt != null && now - checkedAt > 3 * MIN && (
-          <span className="warn" title="השרת לא ענה בדקות האחרונות">
-            אין חיבור {mins(now - checkedAt)} דק׳
+          <span className="warn" title={t.offlineTitle}>
+            {t.offline(mins(now - checkedAt))}
           </span>
         )}
       </div>
@@ -209,9 +215,7 @@ export function Widget({
                 <span className="name">
                   {row.name}
                   {row.transfer && (
-                    <small>
-                      החלפה{/^\d+$/.test(row.transfer.train) ? ` לרכבת ${row.transfer.train}` : ''}, {hhmm(row.transfer.dep)}
-                    </small>
+                    <small>{t.changeTo(/^\d+$/.test(row.transfer.train) ? row.transfer.train : '', hhmm(row.transfer.dep))}</small>
                   )}
                 </span>
                 <span className="t">{hhmm(row.time)}</span>
@@ -225,16 +229,16 @@ export function Widget({
       <nav className="bar nodrag">
         <button onClick={() => setExpanded((e) => !e)} aria-pressed={expanded}>
           <IconList />
-          {expanded ? 'הסתר תחנות' : 'כל התחנות'}
+          {expanded ? t.hideStations : t.allStations}
         </button>
         <button onClick={onChange}>
           <IconRoute />
-          נסיעה אחרת
+          {t.otherTrip}
         </button>
-        {p.state === 'arrived' && <button onClick={onEnd}>סיום</button>}
-        <button className="quiet" onClick={onQuit} title="סגור את האפליקציה">
+        {p.state === 'arrived' && <button onClick={onEnd}>{t.end}</button>}
+        <button className="quiet" onClick={onQuit} title={t.quitTitle}>
           <IconPower />
-          יציאה
+          {t.quit}
         </button>
       </nav>
     </div>

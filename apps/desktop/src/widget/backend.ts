@@ -6,6 +6,7 @@ import type { Prefs, RailBackend, Route, WidgetState } from '../shared';
  * Browser demo backend (npm run demo): sample data, no Electron, no network.
  * URL options: ?ago=40 opens a trip that left 40 minutes ago, ?stale=20 makes its data 20 minutes old,
  * ?transfer uses a trip with a change of train. Without ?ago the picker opens.
+ * ?lang=en|he starts in that language (default: the browser's language).
  * ?tick re-sends the state every second and makes search take 2.5s, like the real app
  * (which re-sends state on every real-time poll while a slow search may be running).
  */
@@ -16,7 +17,7 @@ export function demoBackend(): RailBackend {
   let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null } };
   const emit = () => listener(state);
   // Kept in memory only, so every demo page load starts the same way.
-  let prefs: Prefs = { favorites: [] };
+  let prefs: Prefs = { favorites: [], ...(q.get('lang') === 'en' || q.get('lang') === 'he' ? { lang: q.get('lang') as 'he' | 'en' } : {}) };
   const same = (a: Route, b: Route) => a.from === b.from && a.to === b.to;
 
   const select = async (trip: Trip) => {
@@ -55,6 +56,9 @@ export function demoBackend(): RailBackend {
       const exists = prefs.favorites.some((f) => same(f, route));
       prefs = { ...prefs, favorites: exists ? prefs.favorites.filter((f) => !same(f, route)) : [...prefs.favorites, route] };
       return prefs;
+    },
+    setLang: async (lang) => {
+      prefs = { ...prefs, lang };
     },
     hide: () => {},
     quit: () => {},

@@ -29,6 +29,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .text:hover { background: var(--fill); }
 .text.quiet { color: var(--ink3); }
 .tools { display: flex; align-items: center; gap: 2px; }
+.lang { font-weight: 600; min-width: 26px; justify-content: center; }
 
 /* ---------- widget ---------- */
 .w .route { font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -41,14 +42,14 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .where { color: var(--ink2); margin-top: 2px; }
 
 .strip { position: relative; height: 16px; margin: 10px 4px 8px; }
-.strip .rail { position: absolute; top: 7px; right: 0; left: 0; height: 2px; border-radius: 2px; background: var(--fill2); }
-.strip .rail.passed { left: auto; background: var(--accent); }
+.strip .rail { position: absolute; top: 7px; inset-inline: 0; height: 2px; border-radius: 2px; background: var(--fill2); }
+.strip .rail.passed { inset-inline-end: auto; background: var(--accent); }
 .strip.est .rail.passed, .strip.unc .rail.passed { background: repeating-linear-gradient(270deg, var(--accent) 0 5px, transparent 5px 8px); }
 .strip .span { position: absolute; top: 3px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--orange) 30%, transparent); }
-.strip .tick { position: absolute; top: 4px; width: 8px; height: 8px; margin-right: -4px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.strip .tick { position: absolute; top: 4px; width: 8px; height: 8px; margin-inline-start: -4px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink3); }
 .strip .tick.on { background: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.strip .tick.x { width: 10px; height: 10px; top: 3px; margin-right: -5px; box-shadow: inset 0 0 0 2px var(--orange); }
-.strip .train { position: absolute; top: 1px; width: 14px; height: 14px; margin-right: -7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--card); transition: right 1s linear; }
+.strip .tick.x { width: 10px; height: 10px; top: 3px; margin-inline-start: -5px; box-shadow: inset 0 0 0 2px var(--orange); }
+.strip .train { position: absolute; top: 1px; width: 14px; height: 14px; margin-inline-start: -7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--card); transition: right 1s linear; }
 
 .legs { margin: 0; display: grid; gap: 3px; }
 .legs > div { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
@@ -72,11 +73,11 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .warn { color: var(--orange); }
 
 .stops { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 0.5px solid var(--hair); }
-.stops li { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 0 20px 9px 2px; border-radius: 5px; }
-.stops li::before { content: ''; position: absolute; right: 5px; top: 9px; bottom: -5px; width: 2px; background: var(--fill2); }
+.stops li { position: relative; display: flex; justify-content: space-between; gap: 8px; padding-block: 0 9px; padding-inline: 20px 2px; border-radius: 5px; }
+.stops li::before { content: ''; position: absolute; inset-inline-start: 5px; top: 9px; bottom: -5px; width: 2px; background: var(--fill2); }
 .stops li.done::before { background: var(--accent); }
 .stops li:last-child::before { display: none; }
-.stops li::after { content: ''; position: absolute; right: 2px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.stops li::after { content: ''; position: absolute; inset-inline-start: 2px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink3); }
 .stops li.done::after { background: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .stops li.done { color: var(--ink2); }
 .stops li.dest { font-weight: 600; }
@@ -84,7 +85,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .stops .name { display: flex; flex-direction: column; }
 .stops .name small { font-size: 11px; color: var(--orange); }
 .stops .t { font-variant-numeric: tabular-nums; color: var(--ink2); }
-.stops .train { position: absolute; right: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); }
+.stops .train { position: absolute; inset-inline-start: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); }
 
 .bar { display: flex; gap: 2px; margin: 6px -6px 0; }
 .bar button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--ink2); font-size: 12px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
@@ -116,11 +117,11 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .suggest li.active .city, .suggest li:hover .city { color: rgba(255, 255, 255, 0.8); }
 .city { color: var(--ink3); font-size: 11.5px; }
 .hint { color: var(--ink2); font-size: 12.5px; padding: 8px 0 4px; }
-.hint.loading::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; border: 1.5px solid var(--ink3); border-top-color: transparent; animation: spin 0.8s linear infinite; vertical-align: -1px; }
+.hint.loading::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-inline-end: 7px; border-radius: 50%; border: 1.5px solid var(--ink3); border-top-color: transparent; animation: spin 0.8s linear infinite; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .err { color: var(--red); font-size: 12.5px; padding: 6px 0; }
 .trips { list-style: none; margin: 6px -6px 0; padding: 0; }
-.trips li button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 6px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: right; }
+.trips li button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 6px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: start; }
 .trips li + li button { box-shadow: 0 -0.5px 0 var(--hair); }
 .trips li button:hover { background: var(--fill); box-shadow: none; }
 .trips .dep { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }

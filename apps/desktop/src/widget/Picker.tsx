@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trip } from '@rail/core';
-import type { StationInfo } from '@rail/data';
+import { CITY_EN, type StationInfo } from '@rail/data';
 import type { Prefs, RailBackend, Route } from '../shared';
 import { IconClose, IconStar, IconSwap } from './Icons';
+import { useLang, useT, type Lang } from './i18n';
 
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-const norm = (s: string) => s.replace(/[\s'"״׳\-/]/g, '');
+const norm = (s: string) => s.toLowerCase().replace(/[\s'"״׳\-–/.()]/g, '');
+/** A station's name in the UI language. */
+export const stLabel = (s: StationInfo, lang: Lang) => (lang === 'en' ? (s.en ?? s.name) : s.name);
 
-/** Stations matching what was typed. "תל אביב" -> all four Tel Aviv stations. */
-export function matchStations(stations: StationInfo[], text: string): StationInfo[] {
+/** Stations matching what was typed, in Hebrew or English. "תל אביב" or "tel aviv" -> all four Tel Aviv stations. */
+export function matchStations(stations: StationInfo[], text: string, lang: Lang = 'he'): StationInfo[] {
   const n = norm(text);
   if (!n) return [];
-  const hit = (s: StationInfo) => norm(s.name).includes(n) || (s.city != null && norm(s.city).includes(n));
-  const starts = (s: StationInfo) => norm(s.name).startsWith(n) || (s.city != null && norm(s.city).startsWith(n));
-  return stations.filter(hit).sort((a, b) => Number(starts(b)) - Number(starts(a)) || a.name.localeCompare(b.name, 'he'));
+  const names = (s: StationInfo) => [s.name, s.en].filter((k): k is string => !!k).map(norm);
+  const cities = (s: StationInfo) => [s.city, s.city ? CITY_EN[s.city] : undefined].filter((k): k is string => !!k).map(norm);
+  const hit = (s: StationInfo) => [...names(s), ...cities(s)].some((k) => k.includes(n));
+  // Name starts with the text > city starts with it > match elsewhere. "Haifa" -> Haifa Center first.
+  const rank = (s: StationInfo) => (names(s).some((k) => k.startsWith(n)) ? 2 : cities(s).some((k) => k.startsWith(n)) ? 1 : 0);
+  return stations.filter(hit).sort((a, b) => rank(b) - rank(a) || stLabel(a, lang).localeCompare(stLabel(b, lang), lang));
 }
 
 function StationInput({
@@ -31,10 +36,12 @@ function StationInput({
   onChange: (s: StationInfo | null) => void;
   autoFocus?: boolean;
 }) {
-  const [text, setText] = useState(value?.name ?? '');
+  const lang = useLang();
+  const t = useT();
+  const [text, setText] = useState(value ? stLabel(value, lang) : '');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const matches = useMemo(() => matchStations(stations, text).slice(0, 8), [stations, text]);
+  const matches = useMemo(() => matchStations(stations, text, lang).slice(0, 8), [stations, text, lang]);
   // True when the value was cleared by our own typing: keep the typed text then.
   const clearedByTyping = useRef(false);
   // Closing on blur waits a moment so a click on a suggestion still lands; cancel it if focus comes back.
@@ -44,13 +51,13 @@ function StationInput({
       clearedByTyping.current = false;
       return;
     }
-    // Set from outside (e.g. "swap direction"): show it, or empty the field.
-    setText(value?.name ?? '');
-  }, [value]);
+    // Set from outside (e.g. "swap direction", language change): show it, or empty the field.
+    setText(value ? stLabel(value, lang) : '');
+  }, [value, lang]);
 
   const choose = (s: StationInfo) => {
     onChange(s);
-    setText(s.name);
+    setText(stLabel(s, lang));
     setOpen(false);
   };
 
@@ -63,7 +70,7 @@ function StationInput({
       <input
         value={text}
         autoFocus={autoFocus}
-        placeholder="הקלד שם תחנה"
+        placeholder={t.typeStation}
         onChange={(e) => {
           if (closeTimer.current) clearTimeout(closeTimer.current);
           setText(e.target.value);
@@ -91,13 +98,15 @@ function StationInput({
         <ul className="suggest">
           {matches.map((s, i) => (
             <li key={s.code} className={i === active ? 'active' : ''} onMouseDown={() => choose(s)}>
-              {s.name}
-              {s.city && !s.name.includes(s.city) && <span className="city"> · {s.city}</span>}
+              {stLabel(s, lang)}
+              {s.city && !stLabel(s, lang).includes(lang === 'en' ? (CITY_EN[s.city] ?? s.city) : s.city) && (
+                <span className="city"> · {lang === 'en' ? (CITY_EN[s.city] ?? s.city) : s.city}</span>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {open && !value && text && matches.length === 0 && stations.length > 0 && <div className="hint">אין תחנה בשם הזה</div>}
+      {open && !value && text && matches.length === 0 && stations.length > 0 && <div className="hint">{t.noStation}</div>}
     </div>
   );
 }
@@ -106,11 +115,16 @@ export function Picker({
   backend,
   onSelect,
   onCancel,
+  onLang,
 }: {
   backend: RailBackend;
   onSelect: (trip: Trip) => void;
   onCancel?: () => void;
+  onLang: (lang: Lang) => void;
 }) {
+  const t = useT();
+  const lang = useLang();
+  const hhmm = (ms: number) => new Date(ms).toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit', hour12: false });
   const [stations, setStations] = useState<StationInfo[]>([]);
   const [from, setFrom] = useState<StationInfo | null>(null);
   const [to, setTo] = useState<StationInfo | null>(null);
@@ -120,7 +134,10 @@ export function Picker({
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [] });
   const searchId = useRef(0);
   const byCode = (code: string) => stations.find((s) => s.code === code) ?? null;
-  const short = (code: string) => byCode(code)?.name ?? code;
+  const short = (code: string) => {
+    const st = byCode(code);
+    return st ? stLabel(st, lang) : code;
+  };
   const setRoute = (r: Route) => {
     setFrom(byCode(r.from));
     setTo(byCode(r.to));
@@ -137,7 +154,7 @@ export function Picker({
           setTo(st.find((s) => s.code === p.lastRoute!.to) ?? null);
         }
       })
-      .catch(() => setError('לא הצלחתי לטעון את רשימת התחנות.'))
+      .catch(() => setError(t.stationsFailed))
       .finally(() => setBusy(null));
   }, [backend]);
 
@@ -146,14 +163,14 @@ export function Picker({
     setTrips(null);
     setError('');
     if (!from || !to) return;
-    if (from.code === to.code) return setError('תחנת המוצא והיעד זהות');
+    if (from.code === to.code) return setError(t.sameStation);
     const id = ++searchId.current;
     setBusy('search');
     void backend.saveLastRoute({ from: from.code, to: to.code });
     backend
       .search(from.code, to.code)
       .then((t) => id === searchId.current && setTrips(t))
-      .catch(() => id === searchId.current && setError('החיפוש נכשל. נסה שוב.'))
+      .catch(() => id === searchId.current && setError(t.searchFailed))
       .finally(() => id === searchId.current && setBusy(null));
   }, [backend, from, to]);
 
@@ -162,24 +179,27 @@ export function Picker({
   return (
     <div className="card picker">
       <header className="drag">
-        <strong>לאן נוסעים?</strong>
+        <strong>{t.whereTo}</strong>
         <span className="nodrag tools">
           {onCancel && (
             <button className="text" onClick={onCancel}>
-              ביטול
+              {t.cancel}
             </button>
           )}
-          <button className="text quiet" onClick={() => backend.quit()} title="סגור את האפליקציה">
-            יציאה
+          <button className="text quiet lang" onClick={() => onLang(lang === 'he' ? 'en' : 'he')} title={t.langToggleTitle} lang={lang === 'he' ? 'en' : 'he'}>
+            {t.langToggle}
           </button>
-          <button className="icon" onClick={() => backend.hide()} title="הסתר (נשאר בשורת התפריטים)">
+          <button className="text quiet" onClick={() => backend.quit()} title={t.quitTitle}>
+            {t.quit}
+          </button>
+          <button className="icon" onClick={() => backend.hide()} title={t.hide}>
             <IconClose />
           </button>
         </span>
       </header>
 
       {prefs.favorites.length > 0 && busy !== 'stations' && (
-        <div className="favs nodrag" aria-label="מועדפים">
+        <div className="favs nodrag" aria-label={t.favorites}>
           {prefs.favorites.map((f) => (
             <button
               key={`${f.from}-${f.to}`}
@@ -187,27 +207,27 @@ export function Picker({
               onClick={() => setRoute(f)}
             >
               <IconStar size={12} filled />
-              {short(f.from)} ← {short(f.to)}
+              {short(f.from)} {t.dir === 'rtl' ? '←' : '→'} {short(f.to)}
             </button>
           ))}
         </div>
       )}
 
       {busy === 'stations' ? (
-        <div className="hint">טוען תחנות…</div>
+        <div className="hint">{t.loadingStations}</div>
       ) : (
         <div className="fields nodrag">
-          <StationInput label="מוצא" stations={stations} value={from} onChange={setFrom} autoFocus />
+          <StationInput label={t.from} stations={stations} value={from} onChange={setFrom} autoFocus />
           <StationInput
-            label="יעד"
+            label={t.to}
             stations={stations}
             value={to}
             onChange={setTo}
             extra={
               <button
                 className="text quiet"
-                aria-label="החלף כיוון"
-                title="החלף כיוון"
+                aria-label={t.swap}
+                title={t.swap}
                 disabled={!from && !to}
                 onClick={() => {
                   setFrom(to);
@@ -215,7 +235,7 @@ export function Picker({
                 }}
               >
                 <IconSwap size={14} />
-                החלף כיוון
+                {t.swap}
               </button>
             }
           />
@@ -229,35 +249,33 @@ export function Picker({
             onClick={() => backend.toggleFavorite({ from: from.code, to: to.code }).then(setPrefs)}
           >
             <IconStar size={13} filled={isFav} />
-            {isFav ? 'שמור במועדפים' : 'שמור מסלול'}
+            {isFav ? t.saved : t.saveRoute}
           </button>
         </div>
       )}
 
       {error && <div className="err">{error}</div>}
-      {busy === 'search' && from && <div className="hint loading">מחפש רכבות מ{from.name}…</div>}
-      {!from && !to && busy === null && !error && <div className="hint">מקלידים שם תחנה או עיר, ובוחרים מהרשימה.</div>}
+      {busy === 'search' && from && <div className="hint loading">{t.searching(stLabel(from, lang))}</div>}
+      {!from && !to && busy === null && !error && <div className="hint">{t.pickHint}</div>}
 
-      {trips && trips.length === 0 && <div className="hint">אין רכבות ישירות בשעות הקרובות.</div>}
+      {trips && trips.length === 0 && <div className="hint">{t.noTrains}</div>}
       {trips && trips.length > 0 && (
         <ul className="trips nodrag">
-          {trips.map((t) => {
-            const s = t.legs[0].stops;
+          {trips.map((trip) => {
+            const s = trip.legs[0].stops;
             const dep = s[0].departure!;
-            const arr = t.legs.at(-1)!.stops.at(-1)!.arrival!;
+            const arr = trip.legs.at(-1)!.stops.at(-1)!.arrival!;
             const onWay = dep <= now;
-            const between = Number(t.legs[0].ref?.between ?? s.length - 2);
+            const between = Number(trip.legs[0].ref?.between ?? s.length - 2);
             return (
-              <li key={t.id}>
-                <button onClick={() => onSelect(t)}>
+              <li key={trip.id}>
+                <button onClick={() => onSelect(trip)}>
                   <span className="dep">{hhmm(dep)}</span>
                   <span className="info">
-                    <span className="arr">הגעה {hhmm(arr)}</span>
-                    <span className="meta">
-                      {Math.round((arr - dep) / 60_000)} דק׳, {between === 0 ? 'ישיר' : `${between} תחנות בדרך`}
-                    </span>
+                    <span className="arr">{t.arrive(hhmm(arr))}</span>
+                    <span className="meta">{t.duration(Math.round((arr - dep) / 60_000), between)}</span>
                   </span>
-                  {onWay && <span className="onway">בדרך</span>}
+                  {onWay && <span className="onway">{t.onWay}</span>}
                 </button>
               </li>
             );

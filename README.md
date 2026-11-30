@@ -1,20 +1,25 @@
-# rail-widget
+# Rail Widget
 
-חלונית קטנה ל-Mac שמראה איפה אתה בנסיעה ברכבת ישראל: בין אילו תחנות הרכבת נמצאת, מה התחנה הבאה, מתי מגיעים ליעד ומה העיכוב. החלונית צפה מעל כל החלונות, וממשיכה להעריך את המיקום גם באזורים בלי קליטה.
+A small floating macOS widget that shows where you are on an Israel Railways train: which stations you are between, the next stop, when you arrive, and how late the train is. It stays on top of every window and keeps estimating your position when there is no signal.
 
-![איך זה עובד: בוחרים תחנות, בוחרים רכבת, נוסעים](docs/screenshots/how-it-works.png)
+Hebrew and English UI, switchable at any time.
 
-## התחלה מהירה
+![How it works: pick stations, pick a train, ride](docs/screenshots/how-it-works.png)
 
-**אפשרות א': להוריד את האפליקציה** (בלי להתקין כלום)
-1. מורידים את קובץ ה-`.dmg` מ-[Releases](../../releases), או מהרצה האחרונה של [Build macOS app](../../actions/workflows/build-mac.yml) תחת Artifacts. ‏`arm64` מתאים ל-Mac עם שבב Apple (M1 ומעלה), ו-`x64` ל-Mac עם Intel.
-2. גוררים את Rail Widget לתיקיית Applications.
-3. **בפתיחה הראשונה:** קליק ימני על האפליקציה ← Open ← Open. האפליקציה לא חתומה אצל Apple, ולכן macOS מזהיר עליה. אם מופיעה ההודעה "damaged", מריצים בטרמינל:
+<sub>Hebrew UI: [docs/screenshots/he](docs/screenshots/he/how-it-works.png)</sub>
+
+## Quick start
+
+**Option A: download the app** (nothing else to install)
+
+1. Download the `.dmg` from [Releases](../../releases), or from the latest run of [Build macOS app](../../actions/workflows/build-mac.yml) under *Artifacts*. Pick `arm64` for Apple silicon Macs (M1 and later), `x64` for Intel Macs.
+2. Drag **Rail Widget** to *Applications*.
+3. **First launch:** right-click the app → *Open* → *Open*. The app is not notarized by Apple, so macOS warns about it once. If macOS says the app is "damaged", run:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
    ```
 
-**אפשרות ב': להריץ מהקוד** (צריך [Node.js](https://nodejs.org) 20 ומעלה, או `brew install node`)
+**Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer, e.g. `brew install node`)
 
 ```bash
 git clone https://github.com/RazEl12/rail-widget.git && cd rail-widget
@@ -28,68 +33,79 @@ npm install
 npm start
 ```
 
-## מה יש בה
+## Features
 
-- **חיפוש לפי שם או עיר.** מקלידים "תל אביב" ומקבלים את כל ארבע התחנות בעיר, כולל "השלום".
-- **רכבות ישירות בשעות הקרובות**, עם שעת יציאה, שעת הגעה ומספר התחנות בדרך. רכבת שכבר יצאה מסומנת "בדרך".
-- **מיקום בזמן אמת** לפי ה-GPS של הרכבת, מנתוני משרד התחבורה.
-- **ספירה לאחור גדולה** של הדקות לתחנה הבאה, ומתחתיה פס עם כל תחנות המסלול והרכבת עליו.
-- **עיכוב:** "עיכוב X דק׳" או "בזמן". השעות שמוצגות הן השעות הצפויות, כולל העיכוב.
-- **בלי קליטה** החלונית ממשיכה להעריך את המיקום לפי לוח הזמנים והעיכוב האחרון, ומסמנת כמה המידע טרי: ירוק עדכני, כתום משוער, אפור לא ודאי.
-- **המסלול האחרון ומועדפים** נשמרים, וכשפותחים את החלון החיפוש כבר רץ.
-- **חלונית קטנה** שנשארת מעל כל החלונות, גם מעל אפליקציה במסך מלא ובכל ה-Spaces. אפשר לגרור אותה.
-- **בשורת התפריטים** מופיע אייקון רכבת, ולידו כמה דקות נשארו לתחנה הבאה, גם כשהחלונית מוסתרת.
+- **Search by station or city, in Hebrew or English.** Typing "Tel Aviv" lists all four Tel Aviv stations, including HaShalom.
+- **Direct trains in the next few hours**, with departure, arrival and number of stops. A train that has already left is marked *On its way*.
+- **Live position** from the trains' GPS, via Ministry of Transport data.
+- **A large countdown** to the next stop, and a strip with every station of the trip and the train on it.
+- **Delay:** "3 min late" or "On time". Times shown are the expected times, delay included.
+- **No signal?** The widget keeps estimating from the timetable and the last known delay, and shows how fresh its information is: green = up to date, orange = estimated, grey = uncertain (a range of stations instead of a point).
+- **Last route and favorites** are remembered; the search for your usual route is ready when you open the app.
+- **Menu bar:** a train icon with the minutes to the next stop, even when the widget is hidden.
+- **Always on top**, including over full-screen apps and on every Space. Drag it anywhere.
 
-| כל התחנות | אין קליטה | נסיעה עם החלפה |
+| All stops | No signal for a while | Trip with a change |
 |:---:|:---:|:---:|
-| ![רשימת כל התחנות בנסיעה](docs/screenshots/04-all-stations.png) | ![מיקום לא ודאי אחרי זמן רב בלי קליטה](docs/screenshots/05-no-signal.png) | ![נסיעה עם החלפת רכבת](docs/screenshots/06-transfer.png) |
-| "כל התחנות" פותח את המסלול המלא, עם הרכבת עליו | אחרי זמן רב בלי עדכון מוצג טווח של כמה תחנות במקום נקודה אחת | שורת "החלפה" עם התחנה, השעה ומספר הרכבת |
+| ![All stops of the trip](docs/screenshots/04-all-stations.png) | ![Uncertain position after a long time without signal](docs/screenshots/05-no-signal.png) | ![Trip with a change of train](docs/screenshots/06-transfer.png) |
+| *All stops* opens the full route with the train on it | After a long time without data, a range of stations replaces the dot | A *Change* row with the station, time and train number |
 
-צילומי המסך צולמו במצב כהה ועם נתוני דוגמה: התחנות אמיתיות, השעות לא.
+Screenshots are from the built-in demo (dark mode): real stations, sample times.
 
-## שימוש
+## Using it
 
-1. בחלון "לאן נוסעים?" מקלידים תחנת מוצא ותחנת יעד, ובוחרים מהרשימה.
-2. בוחרים רכבת מהרשימה.
-3. החלונית מתחילה לעקוב אחרי הרכבת. "כל התחנות" מציג את המסלול המלא, ו"נסיעה אחרת" מחזיר לחלון הבחירה.
+1. In *Where to?* type a departure and a destination station and pick them from the list.
+2. Pick a train.
+3. The widget follows the train. *All stops* shows the full route; *Other trip* goes back to the picker.
 
-**סגירה ועדכון:**
-- **"יציאה"** סוגר את האפליקציה לגמרי. ‏× רק מסתיר את החלונית, ומחזירים אותה דרך אייקון הרכבת בשורת התפריטים.
-- מהטרמינל עוצרים עם **Ctrl+C**. ‏Ctrl+Z רק משהה את האפליקציה ומשאיר חלון תקוע.
-- האפליקציה רצה בעותק אחד בלבד. לפני הפעלה של גרסה מעודכנת (אחרי `git pull`) לוחצים "יציאה", אחרת יוצג שוב העותק הישן.
-- הסרה: מוחקים את האפליקציה, ואם רוצים גם את ההגדרות, את התיקייה `~/Library/Application Support/@rail/desktop`.
-- אם בכל זאת נתקע חלון: `pkill -9 -f rail-widget`
+Switch language with the **עב / EN** button in the picker. The first time, the app follows your system language.
 
-## מאיפה הנתונים
+**Closing and updating**
 
-המידע מגיע מ-[Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) של [הסדנא לידע ציבורי](https://www.hasadna.org.il). זה שירות ציבורי בלי מפתח, שמכיל את לוח הזמנים (GTFS) ואת נתוני הזמן האמת (SIRI) של משרד התחבורה, כולל רכבת ישראל.
+- **Quit** closes the app. **×** only hides the widget; bring it back from the train icon in the menu bar.
+- From a terminal, stop it with **Ctrl+C**. (Ctrl+Z only pauses it and leaves a frozen window.)
+- Only one copy runs at a time. Before starting an updated version (after `git pull`), press *Quit*, otherwise the old copy just comes back to the front.
+- Frozen window anyway? `pkill -9 -f rail-widget`
+- To remove: delete the app, and optionally its settings in `~/Library/Application Support/@rail/desktop`.
 
-**מגבלות שכדאי להכיר:**
-- **מיקום ה-GPS מגיע באיחור של כ-5 עד 8 דקות.** כך המידע מגיע מהשרת, והאפליקציה לא יכולה לקצר את זה. החלונית מציגה בכנות בן כמה המיקום.
-- **העיכוב משוער:** הוא מחושב כשה-GPS מראה שהרכבת עומדת בתחנה. בין תחנות נשאר העיכוב האחרון שהיה ידוע.
-- **אין מספרי רציפים.**
-- **בחיפוש יש רק רכבות ישירות.** המנוע והחלונית כבר תומכים בהחלפות, אבל החיפוש עוד לא מוצא אותן.
+## Where the data comes from
 
-השוואה מלאה של מקורות הנתונים שנבדקו (משרד התחבורה, ה-API של רכבת ישראל, GTFS, Moovit) נמצאת ב-[research/REPORT.md](research/REPORT.md).
+All data comes from the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by [The Public Knowledge Workshop (Hasadna)](https://www.hasadna.org.il): a free public API, no key needed, with the Ministry of Transport timetable (GTFS) and real-time feed (SIRI), including Israel Railways. English station names come from the Ministry's GTFS translations.
 
-## תיעוד
+**Limits worth knowing**
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): איך זה עובד מבפנים, כלומר זרימת הנתונים, מנוע המיקום, רמות הדיוק והשאילתות לשרת.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): פיתוח, כלומר הרצת טסטים, דמו בדפדפן, בדיקות, צילומי מסך ועדכון רשימת התחנות.
+- **GPS positions arrive about 5 to 8 minutes late.** That is how the data reaches the server; the app can't make it fresher, so it shows how old the position is.
+- **The delay is an estimate:** it is measured when GPS puts the train at a station. Between stations the last known delay is kept.
+- **No platform numbers.**
+- **Search finds direct trains only.** The position engine and the widget already handle changes; the search doesn't find them yet.
 
-## מצב הפרויקט
+A comparison of every data source that was checked (Ministry of Transport SIRI, the Israel Railways website API, GTFS, Moovit) is in [research/REPORT.md](research/REPORT.md) (Hebrew).
 
-- [x] מנוע מיקום: החלפות, עיכוב לכל רכבת ושלוש רמות דיוק
-- [x] חלונית Electron צפה עם אייקון בשורת התפריטים
-- [x] נתונים אמיתיים מ-Open Bus
-- [x] חלון בחירה: השלמה אוטומטית, מועדפים ומסלול אחרון
-- [x] חיפוש מהיר: בדרך כלל 1 עד 2 שניות, במקום 13 עד 63
-- [ ] נסיעות עם החלפה בחיפוש
-- [ ] מיקום לפי GPS גם בין תחנות
-- [ ] שליטה מהטלפון
+## How fast is it
 
-## שיתוף
+A search is two small queries: the trains stopping at your departure station and those stopping at your destination; trains in both are the answer. That takes about 1 to 2 seconds (a first, "cold" search can take ~10 s), compared with 13 to 63 seconds for the first version, which downloaded every stop in the country. The station list is bundled, the same search within 2 minutes is answered from memory, and the stops along the way are loaded only for the train you pick.
 
-ה-repo כרגע פרטי. כדי שאחרים יוכלו להוריד, צריך להוסיף אותם ב-Settings ← Collaborators, או להפוך את ה-repo לציבורי.
+## Documentation
 
-עוד לא נבדק על Mac: ההתנהגות מעל מסך מלא וב-Spaces, ומניעת העותק הכפול. הפיתוח והבדיקות נעשו ב-Linux ובדפדפן.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works inside: data flow, search queries, the position engine, confidence levels, what is stored on disk (Hebrew).
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): tests, the browser demo, browser checks, screenshots, building the app, updating the station list (Hebrew).
+
+## Sharing
+
+This repository is private. To let others download it, add them under *Settings → Collaborators*, or make the repository public.
+
+## Status
+
+- [x] Position engine: changes, per-train delay, three confidence levels
+- [x] Floating Electron widget with a menu bar icon
+- [x] Live data from Open Bus
+- [x] Picker: autocomplete, favorites, last route
+- [x] Fast search (about 1 to 2 s)
+- [x] Hebrew and English
+- [x] Downloadable macOS app (GitHub Actions)
+- [ ] Trips with a change in search
+- [ ] GPS position between stations
+- [ ] Windows
+- [ ] Control from a phone
+
+Not yet tested on a Mac: behaviour over full-screen apps and Spaces, the single-instance lock, and the downloaded app. Development and tests ran on Linux and in a browser.

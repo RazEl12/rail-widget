@@ -20,6 +20,8 @@ export interface Route {
 export interface Prefs {
   lastRoute?: Route;
   favorites: Route[];
+  /** UI language; unset = follow the system language. */
+  lang?: 'he' | 'en';
 }
 
 /** Everything the UI needs from the backend: Electron main (via preload) or the browser demo. */
@@ -36,6 +38,7 @@ export interface RailBackend {
   saveLastRoute(route: Route): Promise<void>;
   /** Add or remove a favorite route; returns the new prefs. */
   toggleFavorite(route: Route): Promise<Prefs>;
+  setLang(lang: 'he' | 'en'): Promise<void>;
   hide(): void;
   /** Quit the app completely (× only hides it). */
   quit(): void;
