@@ -1,0 +1,45 @@
+import { FixtureSource, sampleTransferTrip, sampleTrip } from '@rail/data';
+import type { Trip } from '@rail/core';
+import type { RailBackend, WidgetState } from '../shared';
+
+/**
+ * Browser demo backend (npm run demo): sample data, no Electron, no network.
+ * URL options: ?ago=40 opens a trip that left 40 minutes ago, ?stale=20 makes its data 20 minutes old,
+ * ?transfer uses a trip with a change of train. Without ?ago the picker opens.
+ */
+export function demoBackend(): RailBackend {
+  const q = new URLSearchParams(location.search);
+  const src = new FixtureSource(3, q.has('transfer'));
+  let listener: (s: WidgetState) => void = () => {};
+  let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null } };
+  const emit = () => listener(state);
+
+  const select = async (trip: Trip) => {
+    const rt = await src.fetchRealtime(trip);
+    if (q.get('stale') != null) rt.fetchedAt = Date.now() - Number(q.get('stale')) * 60_000;
+    state = { trip, realtime: rt };
+    emit();
+  };
+
+  if (q.get('ago') != null) {
+    src.searchTrips('', '', new Date(Date.now() - Number(q.get('ago')) * 60_000)).then(([t]) => select(t));
+  }
+
+  return {
+    onState: (cb) => (listener = cb),
+    requestState: emit,
+    stations: () => src.listStations(),
+    search: async () => {
+      const now = Date.now();
+      // A few sample departures around now.
+      return [-35, 10, 40, 70].map((m) => (q.has('transfer') ? sampleTransferTrip : sampleTrip)(new Date(now + m * 60_000)));
+    },
+    selectTrip: select,
+    clearTrip: async () => {
+      state = { trip: null, realtime: { delays: {}, fetchedAt: null } };
+      emit();
+    },
+    hide: () => {},
+    resize: () => {},
+  };
+}

@@ -19,9 +19,9 @@ apps/desktop    Electron: main + preload, והחלונית ב-React
 npm install
 npm test                 # טסטים של המנוע
 npm run typecheck
-npm run demo             # החלונית בדפדפן עם נתוני דוגמה: http://localhost:5173/?ago=40&stale=25
-RAIL_FROM="חיפה מרכז" RAIL_TO="תל אביב מרכז" npm run start -w apps/desktop   # האפליקציה ב-Mac עם רכבת אמיתית
-RAIL_DEMO=1 npm run start -w apps/desktop                                    # עם נסיעת דוגמה
+npm run demo             # החלונית בדפדפן עם נתוני דוגמה: http://localhost:5173 (או ?ago=40&stale=25)
+npm run start -w apps/desktop             # האפליקציה ב-Mac: בוחרים מוצא ויעד בחלון ונוסעים
+RAIL_DEMO=1 npm run start -w apps/desktop # עם נתוני דוגמה
 npm run cli -- "חיפה מרכז" "תל אביב מרכז"                                   # בדיקה בטרמינל: רכבות אמיתיות ומיקום
 ```
 
@@ -41,7 +41,7 @@ npm run cli -- "חיפה מרכז" "תל אביב מרכז"                     
 - [x] שלב 1: מנוע מיקום. כולל החלפות רכבת, עיכוב לכל רכבת בנפרד ושלוש רמות דיוק.
 - [x] שלב 2: חלונית Electron. תמיד מעל כל החלונות, מופיעה בכל ה-Spaces, אייקון בשורת התפריטים, הנסיעה נשמרת בדיסק, וכשעדכון נכשל היא מנסה שוב במרווחים הולכים וגדלים (backoff).
 - [x] שלב 0: מקור נתונים אמיתי (Stride)
-- [ ] שלב 3: חלון לבחירת מסלול.
+- [x] שלב 3: חלון לבחירת מסלול (השלמה אוטומטית של תחנות, רשימת רכבות קרובות)
 
 ## טרם נבדק
 

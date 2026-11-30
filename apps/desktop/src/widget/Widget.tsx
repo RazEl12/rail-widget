@@ -59,12 +59,16 @@ export function Widget({
   thresholds,
   now,
   onHide,
+  onChange,
+  onEnd,
 }: {
   trip: Trip;
   realtime: Realtime;
   thresholds?: EstimateOptions;
   now: number;
   onHide: () => void;
+  onChange: () => void;
+  onEnd: () => void;
 }) {
   const p = estimatePosition(trip, now, realtime, thresholds);
   const b = badge(p);
@@ -87,6 +91,7 @@ export function Widget({
       <header className="drag">
         <strong>
           {first.name} ← {last.name}
+          {trip.legs.length === 1 && /^\d+$/.test(trip.legs[0].trainNumber) && <span className="train-no"> · רכבת {trip.legs[0].trainNumber}</span>}
         </strong>
         <button className="nodrag x" onClick={onHide} aria-label="הסתר">
           ×
@@ -127,6 +132,16 @@ export function Widget({
         </span>
       </footer>
       {p.range && <div className="warn">אין קליטה כבר זמן רב. הרכבת כנראה באזור המסומן.</div>}
+      <div className="actions">
+        <button className="link" onClick={onChange}>
+          נסיעה אחרת
+        </button>
+        {p.state === 'arrived' && (
+          <button className="link" onClick={onEnd}>
+            סיום
+          </button>
+        )}
+      </div>
     </div>
   );
 }

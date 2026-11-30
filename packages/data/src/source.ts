@@ -6,4 +6,14 @@ export interface TripSource {
   searchTrips(from: string, to: string, when: Date): Promise<Trip[]>;
   /** Current delays for the trains of a trip. Throws when offline. */
   fetchRealtime(trip: Trip): Promise<Realtime>;
+  /** All stations, for the picker. */
+  listStations(): Promise<StationInfo[]>;
+}
+
+export interface StationInfo {
+  /** Station code (what searchTrips accepts). */
+  code: string;
+  name: string;
+  /** City, when the station name does not say it (e.g. "השלום" is in Tel Aviv). Used for search. */
+  city?: string;
 }

@@ -1,42 +1,46 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
-import { FixtureSource } from '@rail/data';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { WidgetState } from '../shared';
+import { demoBackend } from './backend';
+import { Picker } from './Picker';
 import { Widget } from './Widget';
 
 /**
- * In Electron the state comes from the main process (window.rail).
- * In a plain browser (npm run demo) we use sample data so the widget can be developed without Electron.
- * Browser demo URL options: ?ago=40 (minutes since departure), ?stale=20 (minutes since last update), ?transfer (trip with a change of train).
+ * In Electron the backend is the main process (window.rail, live data).
+ * In a plain browser (npm run demo) it is a sample-data backend, see backend.ts.
  */
 export function App() {
+  const backend = useMemo(() => window.rail ?? demoBackend(), []);
   const [state, setState] = useState<WidgetState | null>(null);
+  const [picking, setPicking] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    if (window.rail) {
-      window.rail.onState(setState);
-      window.rail.requestState();
-    } else {
-      const q = new URLSearchParams(location.search);
-      const ago = Number(q.get('ago') ?? 40);
-      const stale = q.get('stale');
-      const src = new FixtureSource(3, q.has('transfer'));
-      src.searchTrips('', '', new Date(Date.now() - ago * 60_000)).then(async ([trip]) => {
-        const rt = await src.fetchRealtime(trip);
-        if (stale != null) rt.fetchedAt = Date.now() - Number(stale) * 60_000;
-        setState({ trip, realtime: rt });
-      });
-    }
+    backend.onState((s) => {
+      setState(s);
+      if (s.trip) setPicking(false);
+    });
+    backend.requestState();
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
-  }, []);
+  }, [backend]);
 
   // Keep the window exactly as tall as the card.
   useLayoutEffect(() => {
-    const h = document.body.scrollHeight;
-    window.rail?.resize(h);
+    backend.resize(document.body.scrollHeight);
   });
 
-  if (!state?.trip) return <div className="card empty">אין נסיעה פעילה</div>;
-  return <Widget trip={state.trip} realtime={state.realtime} thresholds={state.thresholds} now={now} onHide={() => window.rail?.hide()} />;
+  if (!state?.trip || picking) {
+    return <Picker backend={backend} onCancel={state?.trip ? () => setPicking(false) : undefined} />;
+  }
+  return (
+    <Widget
+      trip={state.trip}
+      realtime={state.realtime}
+      thresholds={state.thresholds}
+      now={now}
+      onHide={() => backend.hide()}
+      onChange={() => setPicking(true)}
+      onEnd={() => backend.clearTrip()}
+    />
+  );
 }

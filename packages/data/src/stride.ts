@@ -1,5 +1,5 @@
 import type { Leg, Realtime, Stop, Trip } from '@rail/core';
-import type { TripSource } from './source.js';
+import type { StationInfo, TripSource } from './source.js';
 
 /**
  * Open Bus Stride API (Hasadna): public, no key. Mirrors the Ministry of Transport
@@ -39,11 +39,6 @@ export interface VehicleLocationRow {
   siri_ride__scheduled_start_time: string;
 }
 
-export interface StationInfo {
-  code: string;
-  name: string;
-}
-
 type Fetch = (url: string) => Promise<unknown>;
 
 const defaultFetch: Fetch = async (url) => {
@@ -76,10 +71,24 @@ export function groupRides(rows: RideStopRow[]): Map<number, RideStopRow[]> {
   return rides;
 }
 
+/** Stations whose GTFS name does not include their city, so typing the city still finds them. */
+const CITY_BY_CODE: Record<string, string> = {
+  '17046': 'תל אביב', // השלום
+  '17018': 'חיפה', // בת גלים
+  '17020': 'חיפה', // חוף הכרמל
+  '17008': 'חיפה', // מרכזית המפרץ/קו החוף
+  '17123': 'חיפה', // מרכזית המפרץ
+  '17010': 'חיפה', // חוצות המפרץ
+  '17102': 'ראשון לציון', // רשל״צ משה דיין
+  '17098': 'ראשון לציון', // ראשונים
+};
+
 export function stationsFromRows(rows: RideStopRow[]): StationInfo[] {
   const m = new Map<string, string>();
   for (const r of rows) m.set(String(r.gtfs_stop__code), cleanName(r.gtfs_stop__name));
-  return [...m].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  return [...m]
+    .map(([code, name]) => ({ code, name, ...(CITY_BY_CODE[code] ? { city: CITY_BY_CODE[code] } : {}) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
 /** Station code from a code or (part of) a name. */
@@ -180,9 +189,23 @@ export class StrideSource implements TripSource {
     )) as RideStopRow[];
   }
 
-  /** Stations seen in the last search (for name lookup in a picker). */
-  stations(): StationInfo[] {
-    return this.lastStations;
+  /**
+   * Every rail station, from one morning of timetable (all stations have trains then).
+   * Tries today first, then the next days (no trains on Saturday).
+   */
+  async listStations(): Promise<StationInfo[]> {
+    for (let day = 0; day < 4; day++) {
+      // 06:00-09:00 UTC is 08:00-12:00 in Israel.
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + day);
+      d.setUTCHours(6, 0, 0, 0);
+      const rows = await this.window(d.getTime(), d.getTime() + 3 * 60 * MIN);
+      if (rows.length > 0) {
+        this.lastStations = stationsFromRows(rows);
+        return this.lastStations;
+      }
+    }
+    return [];
   }
 
   /** `from` / `to`: station codes (GTFS stop_code, e.g. 17038) or names. Direct trains only, for now. */

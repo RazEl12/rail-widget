@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'el
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Realtime, Trip } from '@rail/core';
-import { FixtureSource, StrideSource, type TripSource } from '@rail/data';
+import { FixtureSource, StrideSource, type StationInfo, type TripSource } from '@rail/data';
 import type { WidgetState } from '../shared';
 
 // Stride's data updates once a minute, so polling faster gains nothing.
@@ -10,7 +10,6 @@ const POLL_MS = 60_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 
 // Live data from the Open Bus Stride API. RAIL_DEMO=1 uses the built-in sample trip instead.
-// Until the picker window exists, the trip comes from RAIL_FROM / RAIL_TO (station names or codes).
 const demo = process.env.RAIL_DEMO === '1';
 const source: TripSource = demo ? new FixtureSource(3) : new StrideSource();
 // Stride's GPS data is ~5-8 minutes old by the time we see it, so "live" must allow for that.
@@ -43,8 +42,8 @@ function send() {
 async function createWindow() {
   const saved = await readJson<Electron.Rectangle>(boundsFile());
   const area = screen.getPrimaryDisplay().workArea;
-  const width = 300;
-  const height = 400;
+  const width = 320;
+  const height = 420;
 
   win = new BrowserWindow({
     width,
@@ -88,50 +87,57 @@ function createTray() {
 }
 
 /** Poll for delays. On failure keep the last known data and back off; the widget keeps estimating. */
-async function pollLoop(failures = 0) {
+let pollTimer: NodeJS.Timeout | null = null;
+let failures = 0;
+async function poll() {
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = null;
   let wait = POLL_MS;
-  if (state.trip) {
+  const trip = state.trip;
+  if (trip) {
     try {
-      const rt: Realtime = await source.fetchRealtime(state.trip);
-      state = { ...state, realtime: rt };
-      await saveState();
-      send();
+      const rt: Realtime = await source.fetchRealtime(trip);
+      if (state.trip === trip) {
+        state = { ...state, realtime: rt };
+        await saveState();
+        send();
+      }
+      failures = 0;
     } catch (err) {
       failures++;
       wait = Math.min(POLL_MS * 2 ** failures, MAX_BACKOFF_MS);
       console.warn(`realtime fetch failed (${failures}), retry in ${wait / 1000}s:`, err);
-      setTimeout(() => pollLoop(failures), wait);
-      return;
     }
   }
-  setTimeout(() => pollLoop(0), wait);
+  pollTimer = setTimeout(poll, wait);
 }
 
-async function loadTrip(): Promise<Trip | null> {
-  // Restore the trip saved before a restart, if it has not ended yet.
+async function loadTrip() {
+  // Restore the trip saved before a restart, if it has not ended yet. Otherwise the widget opens the picker.
   const saved = await readJson<WidgetState>(dataFile());
   const last = saved?.trip?.legs.at(-1)?.stops.at(-1)?.arrival;
-  if (saved?.trip && last && last > Date.now() - 30 * 60_000) {
-    state = { ...saved, thresholds };
-    return saved.trip;
-  }
-  const from = process.env.RAIL_FROM;
-  const to = process.env.RAIL_TO;
-  let trip: Trip | undefined;
-  if (demo) {
-    // A sample trip that left 35 minutes ago.
-    [trip] = await source.searchTrips('', '', new Date(Date.now() - 35 * 60_000));
-  } else if (from && to) {
-    // The train on the way right now, or else the next one.
-    const trips = await source.searchTrips(from, to, new Date(Date.now() - 90 * 60_000));
-    const now = Date.now();
-    trip = trips.find((t) => (t.legs.at(-1)!.stops.at(-1)!.arrival ?? 0) > now);
-  }
-  state = { trip: trip ?? null, realtime: { delays: {}, fetchedAt: null }, thresholds };
-  if (trip) await saveState();
-  return trip ?? null;
+  if (saved?.trip && last && last > Date.now() - 30 * 60_000) state = { ...saved, thresholds };
 }
 
+let stationsCache: StationInfo[] | null = null;
+ipcMain.handle('stations', async () => (stationsCache ??= await source.listStations()));
+ipcMain.handle('search', async (_e, from: string, to: string) => {
+  // From an hour ago, so the train you are already on shows up too.
+  const trips = await source.searchTrips(from, to, new Date(Date.now() - 60 * 60_000));
+  const now = Date.now();
+  return trips.filter((t) => (t.legs.at(-1)!.stops.at(-1)!.arrival ?? 0) > now);
+});
+ipcMain.handle('select-trip', async (_e, trip: Trip) => {
+  state = { trip, realtime: { delays: {}, fetchedAt: null }, thresholds };
+  await saveState();
+  send();
+  void poll(); // get live data right away
+});
+ipcMain.handle('clear-trip', async () => {
+  state = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
+  await fs.rm(dataFile(), { force: true });
+  send();
+});
 ipcMain.on('request-state', send);
 ipcMain.on('hide', () => win?.hide());
 ipcMain.on('resize', (_e, height: number) => {
@@ -145,7 +151,7 @@ app.whenReady().then(async () => {
   await loadTrip();
   await createWindow();
   createTray();
-  pollLoop();
+  void poll();
 });
 
 app.on('window-all-closed', () => {
