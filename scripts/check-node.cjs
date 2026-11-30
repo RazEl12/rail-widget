@@ -5,6 +5,6 @@ if (major < 20) {
   console.error('Install it with:  brew install node   (or from https://nodejs.org)\n');
   process.exit(1);
 }
-if (process.platform !== 'darwin') {
-  console.warn('\nNote: Rail Widget is built for macOS. On other systems the window may behave differently.\n');
+if (process.platform !== 'darwin' && process.platform !== 'win32') {
+  console.warn('\nNote: Rail Widget is built for macOS and Windows. On other systems the window may behave differently.\n');
 }

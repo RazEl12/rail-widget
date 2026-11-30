@@ -5,31 +5,47 @@ import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip }
 import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 
+const isWin = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
+
+// Tests run each launch with its own settings folder, so launches don't share the single-instance lock.
+if (process.env.RAIL_USER_DATA) app.setPath('userData', process.env.RAIL_USER_DATA);
+
 // One copy only: starting the app again shows the running copy instead of opening a second one.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   process.exit(0);
 }
-app.on('second-instance', () => {
-  win?.show();
-  win?.focus();
-});
+app.on('second-instance', () => showWindow());
 
 /**
- * Started from a terminal (npm start): closing the terminal, Ctrl+C or Ctrl+Z ends the app.
- * Without this, closing the terminal could leave the window on screen, and Ctrl+Z froze it.
+ * Started from a terminal (npm start): closing the terminal or Ctrl+C ends the app (Ctrl+Z too on macOS).
+ * Without this, closing the terminal could leave the window on screen.
  */
 function quitNow() {
   app.quit();
   // If something holds the quit up, don't stay half-alive.
   setTimeout(() => app.exit(0), 2000).unref();
 }
-for (const sig of ['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGTSTP'] as const) process.on(sig, quitNow);
+// SIGBREAK is Ctrl+Break / closing the console on Windows; SIGTSTP (Ctrl+Z) exists only on macOS/Linux.
+const SIGNALS: NodeJS.Signals[] = isWin ? ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] : ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGTSTP'];
+for (const sig of SIGNALS) {
+  try {
+    process.on(sig, quitNow);
+  } catch {
+    /* signal not supported here */
+  }
+}
 if (process.env.npm_lifecycle_event) {
-  // Backup: if the terminal went away without a signal reaching us, npm is gone and we get a new parent.
+  // Backup: if the terminal (and npm) went away without a signal reaching us, quit too.
+  // Checking that the parent still exists works on Windows, which never re-parents a process.
   const parent = process.ppid;
   setInterval(() => {
-    if (process.ppid !== parent) quitNow();
+    try {
+      process.kill(parent, 0);
+    } catch {
+      quitNow();
+    }
   }, 2000).unref();
 }
 
@@ -45,6 +61,8 @@ const thresholds = demo ? undefined : { liveForMinutes: 10, estimatedForMinutes:
 
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** Shown as the small round icon. */
+let isMini = false;
 /** UI language for the menu bar (the window gets it from prefs itself). */
 let lang: 'he' | 'en' = app.getLocale().toLowerCase().startsWith('he') ? 'he' : 'en';
 let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
@@ -80,17 +98,24 @@ function send() {
   updateTrayTitle();
 }
 
-/** Minutes to the next stop next to the menu bar icon, e.g. "4′ נתניה". Empty when no trip. */
+/** Show the countdown next to the menu bar icon (macOS) or in the tray icon's tooltip (Windows). */
+function setTrayText(text: string) {
+  if (!tray) return;
+  if (isMac) tray.setTitle(text ? ` ${text}` : '');
+  else tray.setToolTip(text ? `Rail Widget: ${text}` : 'Rail Widget');
+}
+
+/** Minutes to the passenger's next action, e.g. "17′ להחלפה בתל אביב ההגנה". Empty when no trip. */
 function updateTrayTitle() {
   if (!tray) return;
   const trip = state.trip;
-  if (!trip) return tray.setTitle('');
+  if (!trip) return setTrayText('');
   try {
     const now = Date.now();
     const p = estimatePosition(trip, now, state.realtime, state.thresholds);
     // Minutes to the passenger's next action (departure, getting off to change, next train, getting off).
     const a = nextAction(trip, p, state.realtime);
-    if (a.kind === 'arrived') return tray.setTitle('');
+    if (a.kind === 'arrived') return setTrayText('');
     const st = trip.legs[a.at.leg].stops[a.at.stop];
     const name = stationName(st.stationId, st.name, lang);
     const he = lang === 'he';
@@ -100,18 +125,45 @@ function updateTrayTitle() {
       nextTrain: he ? `לרכבת הבאה` : 'to next train',
       getOff: he ? `לירידה ב${name}` : `to ${name}`,
     }[a.kind];
-    tray.setTitle(` ${Math.max(0, Math.round((a.time - now) / 60_000))}′ ${label}`);
+    setTrayText(`${Math.max(0, Math.round((a.time - now) / 60_000))}′ ${label}`);
   } catch {
-    tray.setTitle('');
+    setTrayText('');
   }
+}
+
+/** Window widths: the full widget, and the small round train icon. */
+const FULL_WIDTH = 300;
+const MINI_WIDTH = 76;
+
+/** Keep the window on a connected screen (monitors get unplugged, docks change, scaling changes). */
+function ensureOnScreen() {
+  if (!win) return;
+  const b = win.getBounds();
+  const areas = screen.getAllDisplays().map((d) => d.workArea);
+  const visible = areas.some((a) => b.x + b.width - 30 > a.x && b.x + 30 < a.x + a.width && b.y + 20 > a.y && b.y + 20 < a.y + a.height);
+  if (visible) return;
+  const a = screen.getPrimaryDisplay().workArea;
+  win.setBounds({ x: a.x + a.width - b.width - 16, y: a.y + 16, width: b.width, height: b.height });
+}
+
+/** Stay above other windows (re-applied after changes, which can reset it on Windows). */
+function keepOnTop() {
+  win?.setAlwaysOnTop(true, 'screen-saver');
+}
+
+function showWindow() {
+  if (!win) return;
+  win.show();
+  keepOnTop();
+  win.focus();
 }
 
 async function createWindow() {
   const saved = await readJson<Electron.Rectangle>(boundsFile());
   const area = screen.getPrimaryDisplay().workArea;
-  const startMini = (await readPrefs()).mini === true;
-  const width = startMini ? 76 : 300;
-  const height = startMini ? 76 : 420;
+  isMini = (await readPrefs()).mini === true;
+  const width = isMini ? MINI_WIDTH : FULL_WIDTH;
+  const height = isMini ? MINI_WIDTH : 420;
 
   win = new BrowserWindow({
     width,
@@ -121,19 +173,29 @@ async function createWindow() {
     frame: false,
     transparent: true,
     resizable: false,
-    hasShadow: true,
+    // A small floating panel: never maximize, minimize to the taskbar, go full screen or Snap.
+    // (On Windows, double-clicking a drag area or dragging it to the top edge would maximize it.)
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    ...(isWin ? { thickFrame: false } : {}),
+    hasShadow: !isWin,
     skipTaskbar: true,
     alwaysOnTop: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: false },
   });
 
-  // Stay above other windows, including apps in full screen, on every Space.
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  keepOnTop();
+  // macOS: also on every Space and over full-screen apps. (Windows has no API for all virtual desktops.)
+  if (!isWin) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  ensureOnScreen();
 
   win.on('moved', () => {
     if (win) fs.writeFile(boundsFile(), JSON.stringify(win.getBounds())).catch(() => {});
   });
+  win.on('show', keepOnTop);
+  screen.on('display-removed', ensureOnScreen);
+  screen.on('display-metrics-changed', ensureOnScreen);
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) await win.loadURL(devUrl);
@@ -142,21 +204,30 @@ async function createWindow() {
 }
 
 function createTray() {
-  // Template image: black on transparent, macOS recolours it for light/dark menu bars.
-  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'trayTemplate.png'));
-  icon.setTemplateImage(true);
+  let icon;
+  if (isMac) {
+    // Template image: black on transparent, macOS recolours it for light/dark menu bars.
+    icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'trayTemplate.png'));
+    icon.setTemplateImage(true);
+  } else {
+    // Windows/Linux: a coloured icon that reads on both light and dark taskbars.
+    icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', isWin ? 'tray.ico' : 'tray.png'));
+  }
   tray = new Tray(icon);
-  tray.setToolTip('Rail widget');
+  tray.setToolTip('Rail Widget');
+  // On Windows a left click does nothing by default: make it show / hide the widget.
+  if (!isMac) tray.on('click', () => (win?.isVisible() ? win.hide() : showWindow()));
   setInterval(updateTrayTitle, 30_000);
   updateTrayTitle();
   buildTrayMenu();
+  if (process.env.RAIL_TEST === '1') (globalThis as Record<string, unknown>).__railTray = tray;
 }
 
 function buildTrayMenu() {
   const he = lang === 'he';
   tray?.setContextMenu(
     Menu.buildFromTemplate([
-      { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
+      { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : showWindow()) },
       { type: 'separator' },
       { label: he ? 'יציאה' : 'Quit', role: 'quit' },
     ]),
@@ -240,16 +311,17 @@ ipcMain.handle('toggle-favorite', async (_e, route: Route) => {
 });
 ipcMain.on('quit', () => app.quit());
 
-/** Window widths: the full widget, and the small round train icon. */
-const FULL_WIDTH = 300;
-const MINI_WIDTH = 76;
 function applyMini(mini: boolean) {
+  isMini = mini;
   if (!win) return;
   const b = win.getBounds();
   const width = mini ? MINI_WIDTH : FULL_WIDTH;
-  if (b.width === width) return;
-  // Keep the right edge where it is (the widget usually sits at the right of the screen).
-  win.setBounds({ x: b.x + b.width - width, y: b.y, width, height: b.height });
+  if (b.width !== width) {
+    // Keep the right edge where it is (the widget usually sits at the right of the screen).
+    win.setBounds({ x: b.x + b.width - width, y: b.y, width, height: b.height });
+  }
+  keepOnTop();
+  ensureOnScreen();
 }
 ipcMain.handle('set-mini', async (_e, mini: boolean) => {
   applyMini(mini);
@@ -270,16 +342,22 @@ ipcMain.on('request-state', send);
 ipcMain.on('hide', () => win?.hide());
 ipcMain.on('resize', (_e, height: number) => {
   if (!win || !Number.isFinite(height)) return;
-  const [w] = win.getSize();
-  win.setSize(w, Math.min(Math.max(Math.ceil(height), 60), 900));
+  const h = Math.min(Math.max(Math.ceil(height), 60), 900);
+  const [w, cur] = win.getSize();
+  // Width comes from the mode, not from the window: with display scaling (125%, 150%) Windows rounds
+  // the bounds, and reusing them on every resize would make the width creep.
+  const width = isMini ? MINI_WIDTH : FULL_WIDTH;
+  if (w === width && Math.abs(cur - h) <= 1) return;
+  win.setSize(width, h);
 });
 
 app.whenReady().then(async () => {
-  if (process.platform === 'darwin') app.dock?.hide();
+  if (isMac) app.dock?.hide();
   await loadTrip();
   lang = (await readPrefs()).lang ?? lang;
   await createWindow();
   createTray();
+  if (process.env.RAIL_TEST === '1') (globalThis as Record<string, unknown>).__railWin = win;
   void poll();
   void prewarm();
 });
