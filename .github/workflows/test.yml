@@ -1,4 +1,4 @@
-# Tests the app on Windows, macOS and Linux on every push and pull request:
+# Tests the app on Windows and macOS (the platforms we ship) on every push and pull request:
 # unit tests, type checks, then the real desktop app (packaged) driven by a smoke test.
 # Screenshots of every step, and on Windows the installer, are uploaded as artifacts.
 name: Test
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
       # Electron tests don't need Playwright's browsers.
@@ -41,20 +41,12 @@ jobs:
       - name: Package (Windows, with installer)
         if: runner.os == 'Windows'
         run: npm run dist:win
-      - name: Package (macOS / Linux)
-        if: runner.os != 'Windows'
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
         run: npm run pack -w apps/desktop
 
-      - name: Linux display
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
-
-      - name: Smoke test (Windows / macOS)
-        if: runner.os != 'Linux'
+      - name: Smoke test
         run: npm run smoke
-      - name: Smoke test (Linux, virtual display)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1440x900x24" npm run smoke
 
       # The installer users download: install silently, run the smoke test on the installed app,
       # check the shortcuts, then uninstall and check nothing is left.

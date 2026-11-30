@@ -4,7 +4,9 @@
 
 A small floating widget for **macOS and Windows** that shows where you are on an Israel Railways train: which stations you are between, the next stop, when you arrive, and how late the train is. It stays on top of every window and keeps estimating your position when there is no signal.
 
-Hebrew and English UI, switchable at any time.
+Hebrew and English UI, switchable at any time. Free, open source, no account, nothing collected.
+
+**🇮🇱 [מדריך בעברית: הורדה, התקנה ושימוש](README.he.md)**
 
 ![How it works: pick stations, pick a train, ride](docs/screenshots/how-it-works.png)
 
@@ -92,7 +94,7 @@ Screenshots are from the built-in demo (dark mode): real stations, sample times.
 1. In *Where to?* type a departure and a destination station and pick them from the list.
 2. Pick a train.
 3. The widget follows the train. *All stops* shows the full route; *Other trip* goes back to the picker.
-4. Minimize it with the button next to × in the header: it becomes a small round icon with the minutes until you get off (or change trains). Click the icon to open it again. Drag the ring around the icon to move it.
+4. Minimize it with the button next to × in the header: it becomes a small round icon with the minutes until you get off (or change trains). Click the icon to open it again; press and drag it to move it anywhere.
 
 Switch language with the **עב / EN** button in the picker. The first time, the app follows your system language.
 
@@ -111,6 +113,10 @@ Switch language with the **עב / EN** button in the picker. The first time, the
 - To remove it: *Settings → Apps → Installed apps → Rail Widget → Uninstall*. Settings are in `%APPDATA%\@rail\desktop`.
 - Stuck window? `taskkill /F /IM "Rail Widget.exe"` (or `taskkill /F /IM electron.exe` when running from source).
 
+## Privacy
+
+Rail Widget doesn't collect anything. No account, no analytics, no location: it never asks where you are, it works out the train's position from public train data. The only requests it makes are to the public Open Bus API (to search trains and read their positions). Your favorites, last route and settings stay on your computer.
+
 ## Where the data comes from
 
 All data comes from the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by [The Public Knowledge Workshop (Hasadna)](https://www.hasadna.org.il): a free public API, no key needed, with the Ministry of Transport timetable (GTFS) and real-time feed (SIRI), including Israel Railways. English station names come from the Ministry's GTFS translations.
@@ -128,6 +134,10 @@ A comparison of every data source that was checked (Ministry of Transport SIRI, 
 ## How fast is it
 
 A search is two small queries: the trains stopping at your departure station and those stopping at your destination; trains in both are the answer. That takes about 1 to 2 seconds (a first, "cold" search can take ~10 s), compared with 13 to 63 seconds for the first version, which downloaded every stop in the country. The station list is bundled, the same search within 2 minutes is answered from memory, and the stops along the way are loaded only for the train you pick.
+
+## Feedback and bugs
+
+Found a bug, a wrong time, or missing a feature? [Open an issue](../../issues/new) with what you did, what you expected, and a screenshot if you can (the route and the time help a lot). Pull requests are welcome too; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how to run and test it.
 
 ## Documentation
 
@@ -148,10 +158,12 @@ A search is two small queries: the trains stopping at your departure station and
 - [x] Picker: autocomplete, favorites, last route
 - [x] Fast search (about 1 to 2 s)
 - [x] Hebrew and English
-- [x] Downloadable macOS app (GitHub Actions)
+- [x] Downloadable apps for macOS and Windows (built by GitHub Actions)
 - [x] Trips with one change in search
 - [ ] GPS position between stations
 - [x] Windows (installer, tray, tested in CI)
 - [ ] Control from a phone
 
-Every push runs the [Test](../../actions/workflows/test.yml) workflow: unit tests, then the packaged desktop app on Windows, macOS and Linux, driven through the whole flow (pick stations, pick a train, all stops, minimize, reopen), with screenshots of each step. Not covered by it: SmartScreen / Gatekeeper on first install, the tray icon on light and dark taskbars, and unplugging a monitor.
+Every push runs the [Test](../../actions/workflows/test.yml) workflow: unit tests, then the packaged desktop app on Windows and macOS, driven through the whole flow (pick stations, pick a train, all stops, minimize and drag, reopen), with screenshots of each step. On Windows it also installs the app with the real installer, runs the same test on the installed app and uninstalls it. Not covered: SmartScreen / Gatekeeper on first install, the tray icon on light and dark taskbars, and unplugging a monitor.
+
+Made by [Raz Elezra](https://github.com/RazElezra).
