@@ -15,6 +15,7 @@ const out = path.resolve(process.argv[2] || 'docs/screenshots');
     return p;
   };
   const shot = async (p, name) => {
+    await p.mouse.move(0, 0); // no hover highlight in the picture
     await p.waitForTimeout(600);
     const box = await p.locator('.card').first().boundingBox();
     await p.screenshot({ omitBackground: true, path: `${out}/${name}.png`, clip: { x: 0, y: 0, width: 316, height: Math.ceil(box.y + box.height + 12) } });
@@ -27,18 +28,18 @@ const out = path.resolve(process.argv[2] || 'docs/screenshots');
   await p.locator('.field input').nth(1).fill('תל אביב');
   await shot(p, '01-pick-station');
   await p.locator('.suggest li', { hasText: 'תל אביב מרכז' }).click();
-  await p.getByText('☆ שמור כמועדף').click();
+  await p.getByText('שמור מסלול').click();
   await p.waitForSelector('.trips li');
   await shot(p, '02-choose-train');
   await p.locator('.trips li button').first().click();
-  await p.waitForSelector('.compact');
+  await p.waitForSelector('.w');
   await shot(p, '03-widget');
-  await p.getByText('כל התחנות').click();
+  await p.getByRole('button', { name: 'כל התחנות' }).click();
   await shot(p, '04-all-stations');
   // 5: no signal for a long time
-  p = await page('?ago=40&stale=25'); await p.waitForSelector('.compact'); await shot(p, '05-no-signal');
+  p = await page('?ago=40&stale=25'); await p.waitForSelector('.w'); await shot(p, '05-no-signal');
   // 6: trip with a change of train
-  p = await page('?transfer&ago=10'); await p.waitForSelector('.compact'); await shot(p, '06-transfer');
+  p = await page('?transfer&ago=10'); await p.waitForSelector('.w'); await shot(p, '06-transfer');
   // How-it-works strip: steps 1-3 side by side
   const hero = `<!doctype html><html dir="ltr"><head><meta charset="utf-8"><style>
 body{margin:0;background:radial-gradient(120% 90% at 80% 0%,#2b3a55 0%,#161b26 55%,#0e1117 100%);font-family:-apple-system,'Heebo',system-ui,sans-serif;color:#e8ecf1}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trip } from '@rail/core';
 import type { StationInfo } from '@rail/data';
 import type { Prefs, RailBackend, Route } from '../shared';
+import { IconClose, IconStar, IconSwap } from './Icons';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 const norm = (s: string) => s.replace(/[\s'"״׳\-/]/g, '');
@@ -157,33 +158,35 @@ export function Picker({
   }, [backend, from, to]);
 
   const now = Date.now();
+  const isFav = !!from && !!to && prefs.favorites.some((f) => f.from === from.code && f.to === to.code);
   return (
     <div className="card picker">
       <header className="drag">
         <strong>לאן נוסעים?</strong>
-        <span className="nodrag">
+        <span className="nodrag tools">
           {onCancel && (
-            <button className="link" onClick={onCancel}>
+            <button className="text" onClick={onCancel}>
               ביטול
             </button>
           )}
-          <button className="link quit" onClick={() => backend.quit()}>
+          <button className="text quiet" onClick={() => backend.quit()} title="סגור את האפליקציה">
             יציאה
           </button>
-          <button className="x" onClick={() => backend.hide()} aria-label="הסתר">
-            ×
+          <button className="icon" onClick={() => backend.hide()} title="הסתר (נשאר בשורת התפריטים)">
+            <IconClose />
           </button>
         </span>
       </header>
 
       {prefs.favorites.length > 0 && busy !== 'stations' && (
-        <div className="favs nodrag">
+        <div className="favs nodrag" aria-label="מועדפים">
           {prefs.favorites.map((f) => (
             <button
               key={`${f.from}-${f.to}`}
               className={`fav${from?.code === f.from && to?.code === f.to ? ' on' : ''}`}
               onClick={() => setRoute(f)}
             >
+              <IconStar size={12} filled />
               {short(f.from)} ← {short(f.to)}
             </button>
           ))}
@@ -201,39 +204,41 @@ export function Picker({
             value={to}
             onChange={setTo}
             extra={
-              (from || to) && (
-                <button
-                  className="link"
-                  onClick={() => {
-                    setFrom(to);
-                    setTo(from);
-                  }}
-                >
-                  ⇅ החלף כיוון
-                </button>
-              )
+              <button
+                className="text quiet"
+                aria-label="החלף כיוון"
+                title="החלף כיוון"
+                disabled={!from && !to}
+                onClick={() => {
+                  setFrom(to);
+                  setTo(from);
+                }}
+              >
+                <IconSwap size={14} />
+                החלף כיוון
+              </button>
             }
           />
         </div>
       )}
 
       {from && to && from.code !== to.code && (
-        <div className="fav-toggle nodrag">
-          {(() => {
-            const isFav = prefs.favorites.some((f) => f.from === from.code && f.to === to.code);
-            return (
-              <button className="link" onClick={() => backend.toggleFavorite({ from: from.code, to: to.code }).then(setPrefs)}>
-                {isFav ? '★ הסר מהמועדפים' : '☆ שמור כמועדף'}
-              </button>
-            );
-          })()}
+        <div className="fav-row nodrag">
+          <button
+            className={`text fav-toggle${isFav ? ' on' : ''}`}
+            onClick={() => backend.toggleFavorite({ from: from.code, to: to.code }).then(setPrefs)}
+          >
+            <IconStar size={13} filled={isFav} />
+            {isFav ? 'שמור במועדפים' : 'שמור מסלול'}
+          </button>
         </div>
       )}
 
       {error && <div className="err">{error}</div>}
-      {busy === 'search' && from && <div className="hint">מחפש רכבות מ{from.name}…</div>}
+      {busy === 'search' && from && <div className="hint loading">מחפש רכבות מ{from.name}…</div>}
+      {!from && !to && busy === null && !error && <div className="hint">מקלידים שם תחנה או עיר, ובוחרים מהרשימה.</div>}
 
-      {trips && trips.length === 0 && <div className="hint">אין רכבות ישירות בשעות הקרובות</div>}
+      {trips && trips.length === 0 && <div className="hint">אין רכבות ישירות בשעות הקרובות.</div>}
       {trips && trips.length > 0 && (
         <ul className="trips nodrag">
           {trips.map((t) => {
@@ -241,16 +246,18 @@ export function Picker({
             const dep = s[0].departure!;
             const arr = t.legs.at(-1)!.stops.at(-1)!.arrival!;
             const onWay = dep <= now;
+            const between = Number(t.legs[0].ref?.between ?? s.length - 2);
             return (
               <li key={t.id}>
                 <button onClick={() => onSelect(t)}>
-                  <span className="times">
-                    {hhmm(dep)} ← {hhmm(arr)}
+                  <span className="dep">{hhmm(dep)}</span>
+                  <span className="info">
+                    <span className="arr">הגעה {hhmm(arr)}</span>
+                    <span className="meta">
+                      {Math.round((arr - dep) / 60_000)} דק׳, {between === 0 ? 'ישיר' : `${between} תחנות בדרך`}
+                    </span>
                   </span>
-                  <span className="meta">
-                    {Math.round((arr - dep) / 60_000)} דק׳ · {Number(t.legs[0].ref?.between ?? s.length - 2)} תחנות בדרך
-                    {onWay && <b className="onway"> · בדרך עכשיו</b>}
-                  </span>
+                  {onWay && <span className="onway">בדרך</span>}
                 </button>
               </li>
             );

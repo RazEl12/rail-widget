@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { nextPollDelay, type Realtime, type Trip } from '@rail/core';
+import { estimatePosition, nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 
@@ -57,6 +57,24 @@ async function saveState() {
 
 function send() {
   win?.webContents.send('state', state);
+  updateTrayTitle();
+}
+
+/** Minutes to the next stop next to the menu bar icon, e.g. "4′ נתניה". Empty when no trip. */
+function updateTrayTitle() {
+  if (!tray) return;
+  const trip = state.trip;
+  if (!trip) return tray.setTitle('');
+  try {
+    const now = Date.now();
+    const p = estimatePosition(trip, now, state.realtime, state.thresholds);
+    if (p.state === 'arrived') return tray.setTitle('');
+    const target = p.state === 'before' ? trip.legs[0].stops[0].departure! + (state.realtime.delays[trip.legs[0].trainNumber] ?? 0) * 60_000 : p.nextEta;
+    const name = trip.legs[p.next.leg].stops[p.next.stop].name;
+    tray.setTitle(` ${Math.max(0, Math.round((target - now) / 60_000))}′ ${p.state === 'before' ? 'ליציאה' : name}`);
+  } catch {
+    tray.setTitle('');
+  }
 }
 
 async function createWindow() {
@@ -94,14 +112,18 @@ async function createWindow() {
 }
 
 function createTray() {
-  tray = new Tray(nativeImage.createEmpty());
-  tray.setTitle('🚆');
+  // Template image: black on transparent, macOS recolours it for light/dark menu bars.
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'trayTemplate.png'));
+  icon.setTemplateImage(true);
+  tray = new Tray(icon);
   tray.setToolTip('Rail widget');
+  setInterval(updateTrayTitle, 30_000);
+  updateTrayTitle();
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show / hide', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
+      { label: 'הצג / הסתר', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
       { type: 'separator' },
-      { label: 'Quit', role: 'quit' },
+      { label: 'יציאה', role: 'quit' },
     ]),
   );
 }
