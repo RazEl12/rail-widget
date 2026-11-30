@@ -223,6 +223,32 @@ export function transferTrips(
   return kept.sort((a, b) => a.dep - b.dep).slice(0, opts.limit ?? 6).map((o) => o.trip);
 }
 
+/** Fewer direct trains than this in the search window (3 h): also offer trips with one change. */
+const SPARSE_DIRECT = 4;
+
+/**
+ * Direct trips and trips with a change, in one list by departure. An option is dropped only if another one
+ * with no more changes leaves no earlier and arrives no later. So a direct train stays even when a change
+ * would leave later.
+ */
+export function mergeOptions(direct: Trip[], withChange: Trip[], limit = 8): Trip[] {
+  const all = [...direct, ...withChange];
+  const dep = (x: Trip) => x.legs[0].stops[0].departure!;
+  const arr = (x: Trip) => x.legs.at(-1)!.stops.at(-1)!.arrival!;
+  const kept = all.filter(
+    (o) =>
+      !all.some(
+        (p) =>
+          p !== o &&
+          p.legs.length <= o.legs.length &&
+          dep(p) >= dep(o) &&
+          arr(p) <= arr(o) &&
+          (dep(p) > dep(o) || arr(p) < arr(o) || p.legs.length < o.legs.length),
+      ),
+  );
+  return kept.sort((a, b) => dep(a) - dep(b) || a.legs.length - b.legs.length).slice(0, limit);
+}
+
 /** Build direct trips from ride rows: rides that stop at `from` and later at `to`, departing in [start, end]. */
 export function directTrips(rows: RideStopRow[], from: string, to: string, start: number, end: number): Trip[] {
   const trips: Trip[] = [];
@@ -429,14 +455,15 @@ export class StrideSource implements TripSource {
       const originRows = await this.stopsAt(f, start - 5 * MIN, end);
       // Trains leaving near the end of the window may arrive up to ~4 hours later.
       const destRows = originRows.length ? await this.stopsAt(d, start, end + 4 * 60 * MIN) : [];
-      let trips = targetedTrips(originRows, destRows, f, d, start, end);
-      if (trips.length === 0 && originRows.length && destRows.length) {
-        // No direct train: look for one change. Needs the full rides on both sides (two more queries).
+      const direct = targetedTrips(originRows, destRows, f, d, start, end);
+      let trips = direct;
+      if (direct.length < SPARSE_DIRECT && originRows.length && destRows.length) {
+        // Few or no direct trains: also look for one change. Needs the full rides on both sides (two more queries).
         const ids = (r: RideStopRow[]) => [...new Set(r.map((x) => x.gtfs_ride_id))];
         // Only the part of each ride we can use: from the origin window to the latest arrival.
         const originRides = await this.ridesById(ids(originRows), start - 5 * MIN, end + 4 * 60 * MIN);
         const destRides = await this.ridesById(ids(destRows), start - 5 * MIN, end + 4 * 60 * MIN);
-        trips = transferTrips(originRides, destRides, f, d, start, end);
+        trips = mergeOptions(direct, transferTrips(originRides, destRides, f, d, start, end));
       }
       this.searches.set(key, { at: this.clock(), start, end, trips });
       return trips;
@@ -449,7 +476,7 @@ export class StrideSource implements TripSource {
     }
   }
 
-  /** Full timetables of several rides in one query; also cached for live data. */
+  /** Timetables of several rides in one query, cut to a time window (for the change search). */
   private async ridesById(ids: number[], from: number, to: number): Promise<Map<number, RideStopRow[]>> {
     if (ids.length === 0) return new Map();
     const rows = (await this.get(
@@ -460,9 +487,9 @@ export class StrideSource implements TripSource {
         limit: 5000,
       }),
     )) as RideStopRow[];
-    const rides = groupRides(rows);
-    for (const [id, ride] of rides) if (!this.live.has(String(id))) this.live.set(String(id), { ride, delay: 0 });
-    return rides;
+    // Not cached for live data: these rides are cut to the search window, and live matching needs each ride's
+    // true first stop (rideRows fetches the whole ride on the first poll).
+    return groupRides(rows);
   }
 
   /** The whole ride's timetable, cached (also used to match live GPS data). */
@@ -509,8 +536,9 @@ export class StrideSource implements TripSource {
 
   async fetchRealtime(trip: Trip): Promise<Realtime> {
     const delays: Record<string, number> = {};
-    let newest: number | null = null;
-    for (const leg of trip.legs) {
+    // How fresh the data is, per leg: the freshness shown is that of the train you are on now.
+    const observed: (number | null)[] = trip.legs.map(() => null);
+    for (const [l, leg] of trip.legs.entries()) {
       const rideId = leg.ref?.rideId;
       const lineRef = leg.ref?.lineRef;
       if (rideId == null || lineRef == null) continue;
@@ -542,9 +570,16 @@ export class StrideSource implements TripSource {
       if (reading.delay != null) state.delay = reading.delay; // between stations: keep the last known delay
       delays[leg.trainNumber] = state.delay;
       // How old the information really is: for frozen GPS, when the train last moved.
-      newest = newest == null ? reading.observedAt : Math.max(newest, reading.observedAt);
+      observed[l] = reading.observedAt;
     }
+    // The current leg: the first one not finished yet (its arrival, with its delay, still ahead).
+    const now = this.clock();
+    let cur = trip.legs.findIndex((leg) => leg.stops.at(-1)!.arrival! + (delays[leg.trainNumber] ?? 0) * MIN > now);
+    if (cur < 0) cur = trip.legs.length - 1;
+    // Its train may not have started reporting yet (e.g. waiting for the second train): then use the one before.
+    let fetchedAt: number | null = null;
+    for (let l = cur; l >= 0 && fetchedAt == null; l--) fetchedAt = observed[l];
     // fetchedAt = when the GPS point was recorded, not when we asked: the data is minutes old.
-    return { delays, fetchedAt: newest };
+    return { delays, fetchedAt };
   }
 }

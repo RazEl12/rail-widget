@@ -36,7 +36,7 @@ npm start
 ## Features
 
 - **Search by station or city, in Hebrew or English.** Typing "Tel Aviv" lists all four Tel Aviv stations, including HaShalom.
-- **Trains in the next few hours**, direct, or with one change when there is no direct train (e.g. Ashkelon → Haifa via Tel Aviv). A train that has already left is marked *On its way*.
+- **Trains in the next few hours**, direct and with one change (e.g. Ashkelon → Haifa via Tel Aviv). Changes are offered when direct trains are rare or missing. A train that has already left is marked *On its way*.
 - **Live position** from the trains' GPS, via Ministry of Transport data.
 - **A large countdown** to the next stop, and a strip with every station of the trip and the train on it.
 - **Delay:** "3 min late" or "On time". Times shown are the expected times, delay included.
@@ -77,7 +77,7 @@ All data comes from the [Open Bus Stride API](https://open-bus-stride-api.hasadn
 - **GPS positions arrive about 5 to 8 minutes late.** That is how the data reaches the server; the app can't make it fresher, so it shows how old the position is.
 - **The delay is an estimate:** it is measured when GPS puts the train at a station. Between stations the last known delay is kept.
 - **No platform numbers.**
-- **At most one change.** Changes are searched only when there is no direct train.
+- **At most one change.** Changes are searched when there are fewer than 4 direct trains in the next 3 hours; that search takes a few seconds longer.
 - **The GPS feed sometimes freezes:** the server keeps repeating the last position. When a train "stands" at a station far longer than the timetable allows, the app treats the GPS as frozen: it takes the delay from when the train got there and marks the position as uncertain, instead of reporting a huge delay.
 
 A comparison of every data source that was checked (Ministry of Transport SIRI, the Israel Railways website API, GTFS, Moovit) is in [research/REPORT.md](research/REPORT.md) (Hebrew).

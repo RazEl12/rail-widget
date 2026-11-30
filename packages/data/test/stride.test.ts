@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { estimatePosition, validateTrip } from '@rail/core';
+import { estimatePosition, validateTrip, type Trip } from '@rail/core';
 import {
   delayFromLocation,
   readLocations,
   transferTrips,
+  mergeOptions,
   directTrips,
   groupRides,
   resolveStation,
@@ -175,17 +176,18 @@ describe('search cache', () => {
       return new URL(url).searchParams.get('gtfs_stop__code') ? rows : [];
     };
     const src = new StrideSource('https://stride.test', fake, () => now);
+    // Few direct trains in the fixture, so each search also looks for changes: 4 requests.
     const a = await src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60);
-    expect(calls).toBe(2);
+    expect(calls).toBe(4);
     now += 60_000;
     const b = await src.searchTrips(HAIFA, TLV, new Date(dayStart + 30_000), 24 * 60);
-    expect(calls).toBe(2); // from cache
+    expect(calls).toBe(4); // from cache
     expect(b.map((t) => t.id)).toEqual(a.map((t) => t.id));
     await src.searchTrips(TLV, HAIFA, new Date(dayStart), 24 * 60);
-    expect(calls).toBe(4); // other route: not cached
+    expect(calls).toBe(8); // other route: not cached
     now += 2 * 60_000;
     await src.searchTrips(HAIFA, TLV, new Date(dayStart + 30_000), 24 * 60);
-    expect(calls).toBe(6); // expired
+    expect(calls).toBe(12); // expired
   });
 
   it('two identical searches at the same time share one request', async () => {
@@ -200,7 +202,7 @@ describe('search cache', () => {
       src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60),
       src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60),
     ]);
-    expect(calls).toBe(2);
+    expect(calls).toBe(4);
     expect(a).toEqual(b);
   });
 });
@@ -313,5 +315,54 @@ describe('search with one change', () => {
 
   it('nothing when the wait would be too long', () => {
     expect(transferTrips(group(r1), group(r2), '1', '5', day, day + 3600_000, { maxChangeMs: 5 * 60_000 })).toHaveLength(0);
+  });
+});
+
+describe('live data for a trip found by the change search', () => {
+  it('asks for live data with the ride\'s true first departure, not the cut search window', async () => {
+    // Haifa -> Tel Aviv University on the real Nahariya ride: the ride starts in Nahariya, long before Haifa.
+    const [direct] = directTrips(rows, HAIFA, '17036', dayStart, dayEnd);
+    const rideId = direct.legs[0].ref!.rideId as number;
+    const full = groupRides(rows).get(rideId)!;
+    const cut = full.filter((r) => Date.parse(r.arrival_time) >= Date.parse(full.find((x) => String(x.gtfs_stop__code) === HAIFA)!.arrival_time));
+    const siriStarts: string[] = [];
+    const fake = async (url: string) => {
+      const q = new URL(url).searchParams;
+      if (url.includes('/siri_vehicle_locations/')) {
+        siriStarts.push(q.get('siri_rides__scheduled_start_time_from')!);
+        return [];
+      }
+      if (q.get('gtfs_ride_ids')) return q.get('arrival_time_from') && url.includes('limit=5000') ? cut : full;
+      return [];
+    };
+    const src = new StrideSource('https://stride.test', fake);
+    // Simulate the change search having fetched the cut ride (it must not be cached for live data).
+    await (src as unknown as { ridesById(ids: number[], a: number, b: number): Promise<unknown> }).ridesById([rideId], dayStart, dayEnd);
+    await src.fetchRealtime(direct);
+    const expected = new Date(Date.parse(full[0].departure_time) - 2 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    expect(siriStarts[0]).toBe(expected);
+  });
+});
+
+describe('mixing direct trains and trains with a change', () => {
+  const T0 = Date.UTC(2026, 10, 30, 9, 0);
+  const trip = (id: string, depMin: number, arrMin: number, legs = 1): Trip => ({
+    id,
+    legs: Array.from({ length: legs }, (_, l) => ({
+      trainNumber: `${id}${l}`,
+      stops: [
+        { stationId: 'a', name: 'A', arrival: null, departure: T0 + (depMin + l) * 60_000 },
+        { stationId: 'b', name: 'B', arrival: T0 + (l === legs - 1 ? arrMin : depMin + l + 1) * 60_000, departure: null },
+      ],
+    })),
+  });
+  it('keeps a direct train even if a change leaves later and arrives at the same time', () => {
+    // The Ashkelon -> Netanya case: direct 11:59 -> 13:28, with a change 12:04 -> 13:28, and 12:26 -> 13:59.
+    const out = mergeOptions([trip('d', 0, 89)], [trip('c1', 5, 89, 2), trip('c2', 27, 120, 2)]);
+    expect(out.map((t) => t.id)).toEqual(['d', 'c1', 'c2']);
+  });
+  it('drops a change that is beaten by a direct train', () => {
+    const out = mergeOptions([trip('d', 10, 60)], [trip('c', 5, 70, 2)]);
+    expect(out.map((t) => t.id)).toEqual(['d']);
   });
 });
