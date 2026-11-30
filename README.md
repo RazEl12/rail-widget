@@ -22,24 +22,36 @@ These links always download the latest release. Not sure which Mac you have? App
 
 **Option A: download the app** (nothing else to install), from the links above or the [Releases](../../releases) page.
 
+> **One-time step for everyone:** Rail Widget is free and not signed with a paid Apple / Microsoft developer certificate, so the first time you open it, macOS or Windows shows a warning. It's expected, takes about 30 seconds, and happens only once (it may come back after an update).
+
 *macOS*
-1. Open the `.dmg`.
-2. Drag **Rail Widget** to *Applications*.
-3. **First launch:** the app is signed ad hoc, not with a paid Apple Developer ID, so macOS asks once:
-   - macOS 15 (Sequoia) and later: open the app, click *Done* on the warning, then *System Settings → Privacy & Security* → **Open Anyway**.
-   - Older macOS: right-click the app → *Open* → *Open*.
-   - Or in Terminal:
-     ```bash
-     xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
-     ```
-   If macOS says the app is "damaged" (version 0.2.0 was not signed at all), run this once, then the command above:
-   ```bash
-   codesign --force --deep --sign - "/Applications/Rail Widget.app"
-   ```
+1. Open the `.dmg` and drag **Rail Widget** to *Applications*.
+2. Open Rail Widget. macOS says *"Rail Widget" Not Opened: Apple could not verify "Rail Widget" is free of malware…* (in Hebrew: *"Rail Widget" לא נפתח*).
+   Click **Done** (*סיום*). **Don't** click *Move to Trash* (*העברה לפח*).
+3. Open **System Settings → Privacy & Security** (*הגדרות המערכת ← פרטיות ואבטחה*), scroll down to *Security*, and next to *"Rail Widget" was blocked…* click **Open Anyway** (*פתח בכל זאת*). Confirm with your password or Touch ID.
+4. Open Rail Widget again and click **Open** (*פתח*). From now on it opens normally.
+
+On macOS 14 and older, step 3 is simpler: right-click the app → *Open* → *Open*.
+
+Prefer the Terminal? This does steps 2–4 in one go:
+```bash
+xattr -dr com.apple.quarantine "/Applications/Rail Widget.app"
+```
+If macOS says the app **"is damaged and can't be opened"** (version 0.2.0 was not signed at all), run this first, then the command above:
+```bash
+codesign --force --deep --sign - "/Applications/Rail Widget.app"
+```
 
 *Windows 10 / 11*
-1. Run `Rail-Widget.exe`. It installs in a few seconds for your user only (no admin rights needed), adds Start menu and desktop shortcuts, and starts the widget.
-2. **SmartScreen** may say "Windows protected your PC", because the installer is not signed: click *More info* → *Run anyway*.
+1. Run `Rail-Widget.exe`.
+2. Windows says **"Windows protected your PC"** (SmartScreen). Click **More info**, then **Run anyway**.
+3. It installs in a few seconds for your user only (no admin rights needed), adds Start menu and desktop shortcuts, and starts the widget. The train icon is in the system tray next to the clock (maybe under the **^** arrow).
+
+<details>
+<summary>Why the warning, and what would remove it</summary>
+
+macOS and Windows warn about apps from developers they don't know. Removing the warning needs a paid certificate: an Apple Developer ID with notarization (USD 99 / year) for macOS, and a code-signing certificate or the Microsoft Store for Windows. The app is open source; you can read every line of it in this repository, or run it from source (option B) and skip the warning entirely.
+</details>
 
 **Option B: run from source** (needs [Node.js](https://nodejs.org) 20 or newer: `brew install node` on macOS, `winget install OpenJS.NodeJS.LTS` on Windows)
 
