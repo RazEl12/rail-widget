@@ -24,7 +24,11 @@ npm run dist     # על Mac: apps/desktop/release/Rail-Widget-arm64.dmg, Rail-Wi
 npm run dist:win # על Windows: apps/desktop/release/Rail-Widget.exe
 ```
 
-ב-GitHub הבנייה רצה ב-workflow ‏[`build.yml`](../.github/workflows/build.yml), על שרת Mac ועל שרת Windows: ידנית מלשונית Actions, או אוטומטית כשנוצר תג כמו `v0.2.0`, ואז הקבצים מצורפים ל-Release. אף אחת מהגרסאות לא חתומה אצל Apple או Microsoft: ב-Mac פותחים בפעם הראשונה עם קליק ימני ← Open, וב-Windows לוחצים More info ← Run anyway באזהרת SmartScreen.
+ב-GitHub הבנייה רצה ב-workflow ‏[`build.yml`](../.github/workflows/build.yml), על שרת Mac ועל שרת Windows: ידנית מלשונית Actions, או אוטומטית כשנוצר תג כמו `v0.2.0`, ואז הקבצים מצורפים ל-Release. הקבצים מצורפים רק אחרי שגם הבנייה ל-Mac וגם הבנייה ל-Windows הצליחו, כך שלא נוצר Release שחסרים בו קבצים. כדי לבנות מחדש את הקבצים של Release קיים, מריצים את ה-workflow ידנית וממלאים `release_tag` (למשל `v0.2.2`).
+
+ב-Mac כל ארכיטקטורה (arm64, ‏x64) נבנית בהרצה נפרדת של electron-builder. בהרצה אחת שני קובצי ה-DMG נוצרים במקביל עם אותו שם volume, ו-hdiutil נכשל באקראי.
+
+אף אחת מהגרסאות לא חתומה אצל Apple או Microsoft: ב-Mac פותחים בפעם הראשונה עם קליק ימני ← Open, וב-Windows לוחצים More info ← Run anyway באזהרת SmartScreen.
 
 ## בדיקה של האפליקציה האמיתית (smoke test)
 

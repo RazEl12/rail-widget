@@ -1,16 +1,28 @@
 # Builds the apps: macOS (DMG + ZIP, Apple silicon and Intel) and Windows (installer .exe).
 # Run it by hand from the Actions tab ("Run workflow"), or push / create a tag like v0.2.0 to also
 # attach the files to a GitHub Release.
+# Files are attached only after BOTH the macOS and the Windows builds succeed, so a release never
+# ends up with some downloads missing. To (re)build the files of an existing release, run it by hand
+# and fill in "release_tag" (e.g. v0.2.2): that tag is built and its release gets the files.
 # The apps are not signed by Apple / Microsoft: see the README for the first-launch steps.
 name: Build app
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing tag to build and attach to its release (e.g. v0.2.2). Leave empty for a test build.'
+        required: false
+        default: ''
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+
+env:
+  # The tag whose release gets the files ('' = build only, no release).
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
 
 jobs:
   build:
@@ -20,12 +32,10 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            script: dist
             files: |
               apps/desktop/release/Rail-Widget-*.dmg
               apps/desktop/release/Rail-Widget-*.zip
           - os: windows-latest
-            script: dist:win
             files: apps/desktop/release/Rail-Widget.exe
     runs-on: ${{ matrix.os }}
     env:
@@ -33,27 +43,72 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run ${{ matrix.script }}
-      - name: Check the macOS signature
+      # One architecture per electron-builder run. In a single run the arm64 and x64 DMGs are made
+      # at the same time, both mount as "/Volumes/Rail Widget", and hdiutil fails at random
+      # (this broke the macOS files of v0.2.2). Written out here, not via `npm run dist`, so that
+      # building an older tag gets the fix too.
+      - name: Build the macOS app (arm64, then x64)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        run: |
+          npm run build
+          npx electron-builder --mac dmg zip --arm64 --publish never
+          npx electron-builder --mac dmg zip --x64 --publish never
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        run: npm run dist:win
+      - name: Check the macOS files
         if: runner.os == 'macOS'
         run: |
           for app in apps/desktop/release/mac*/"Rail Widget.app"; do
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dv "$app" 2>&1 | grep -E "Signature|Identifier"
           done
+          for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip; do
+            test -s "apps/desktop/release/$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          for dmg in apps/desktop/release/Rail-Widget-*.dmg; do hdiutil verify "$dmg"; done
+          lipo -archs "apps/desktop/release/mac-arm64/Rail Widget.app/Contents/MacOS/Rail Widget" | grep -qx arm64
+          lipo -archs "apps/desktop/release/mac/Rail Widget.app/Contents/MacOS/Rail Widget" | grep -qx x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: rail-widget-${{ runner.os }}
           path: ${{ matrix.files }}
           if-no-files-found: error
-      - name: Attach to the release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+
+  # Runs only if every build above succeeded.
+  release:
+    needs: build
+    if: needs.build.result == 'success' && (github.event_name == 'push' || inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Check that every download is there
+        run: |
+          ls -l files
+          for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip Rail-Widget.exe; do
+            test -s "files/$f" || { echo "::error::missing $f"; exit 1; }
+          done
+      - name: Attach to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.files }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          fail_on_unmatched_files: true
+          files: |
+            files/Rail-Widget-arm64.dmg
+            files/Rail-Widget-x64.dmg
+            files/Rail-Widget-arm64.zip
+            files/Rail-Widget-x64.zip
+            files/Rail-Widget.exe
