@@ -161,9 +161,14 @@ export function targetedTrips(originRows: RideStopRow[], destRows: RideStopRow[]
   return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
 }
 
+/** Default minimum time to change trains. */
+export const MIN_CHANGE_MS = 5 * MIN;
+
 export interface TransferOptions {
-  /** Minimum time to change trains. Default 3 minutes. */
+  /** Minimum time to change trains (walking between platforms, small delays). Default 5 minutes. */
   minChangeMs?: number;
+  /** Known live delays in minutes, by ride id: first trains arrive later, second trains leave later. */
+  delaysByRide?: Map<number, number>;
   /** Longest wait for the second train. Default 45 minutes. */
   maxChangeMs?: number;
   limit?: number;
@@ -184,9 +189,10 @@ export function transferTrips(
   end: number,
   opts: TransferOptions = {},
 ): Trip[] {
-  const minX = opts.minChangeMs ?? 3 * MIN;
+  const minX = opts.minChangeMs ?? MIN_CHANGE_MS;
+  const late = (rideId: number) => (opts.delaysByRide?.get(rideId) ?? 0) * MIN;
   const maxX = opts.maxChangeMs ?? 45 * MIN;
-  type Option = { dep: number; arr: number; trip: Trip };
+  type Option = { dep: number; arr: number; changeAt: number; trip: Trip };
   const options: Option[] = [];
   for (const [aId, a] of originRides) {
     const i = a.findIndex((s) => String(s.gtfs_stop__code) === from && s.pickup_type !== 1);
@@ -198,20 +204,22 @@ export function transferTrips(
     for (let x = i + 1; x < a.length; x++) {
       if (a[x].drop_off_type === 1) continue;
       const xCode = String(a[x].gtfs_stop__code);
-      const arrX = t(a[x].arrival_time);
+      const arrX = t(a[x].arrival_time) + late(aId);
       for (const [bId, b] of destRides) {
         if (bId === aId) continue;
         const bi = b.findIndex((s) => String(s.gtfs_stop__code) === xCode && s.pickup_type !== 1);
         if (bi < 0) continue;
-        const wait = t(b[bi].departure_time) - arrX;
+        const wait = t(b[bi].departure_time) + late(bId) - arrX;
         if (wait < minX || wait > maxX) continue;
         const bj = b.findIndex((s, k) => k > bi && String(s.gtfs_stop__code) === to && s.drop_off_type !== 1);
         if (bj < 0) continue;
         const arr = t(b[bj].arrival_time);
-        if (!best || arr < best.arr) {
+        // Earliest arrival; for the same arrival, change as late as possible (stay on the first train longer).
+        if (!best || arr < best.arr || (arr === best.arr && arrX > best.changeAt)) {
           best = {
             dep,
             arr,
+            changeAt: arrX,
             trip: { id: `stride-${aId}-${bId}-${from}-${xCode}-${to}`, legs: [legFromRide(aId, a, i, x), legFromRide(bId, b, bi, bj)] },
           };
         }
@@ -463,7 +471,9 @@ export class StrideSource implements TripSource {
         // Only the part of each ride we can use: from the origin window to the latest arrival.
         const originRides = await this.ridesById(ids(originRows), start - 5 * MIN, end + 4 * 60 * MIN);
         const destRides = await this.ridesById(ids(destRows), start - 5 * MIN, end + 4 * 60 * MIN);
-        trips = mergeOptions(direct, transferTrips(originRides, destRides, f, d, start, end));
+        // A first train running late can miss its connection: plan with the delays known right now.
+        const delaysByRide = await this.liveDelays(originRides, f);
+        trips = mergeOptions(direct, transferTrips(originRides, destRides, f, d, start, end, { delaysByRide }));
       }
       this.searches.set(key, { at: this.clock(), start, end, trips });
       return trips;
@@ -534,6 +544,54 @@ export class StrideSource implements TripSource {
     }
   }
 
+  /** Live reading of one ride: train number, delay and how fresh it is. Null when the train has no GPS yet. */
+  private async rideReading(rideId: number, lineRef: number, around: number): Promise<{ train: string; delay: number; observedAt: number } | null> {
+    // The whole ride's timetable (its first stop is needed to match the SIRI ride).
+    await this.rideRows(rideId, around);
+    const state = this.live.get(String(rideId));
+    if (!state) return null;
+    const rideStart = t(state.ride[0].departure_time);
+    const locs = (await this.get(
+      this.url('/siri_vehicle_locations/list', {
+        siri_routes__operator_ref: RAIL,
+        siri_routes__line_ref: lineRef,
+        siri_rides__scheduled_start_time_from: iso(rideStart - 2 * MIN),
+        siri_rides__scheduled_start_time_to: iso(rideStart + 2 * MIN),
+        // An hour and a half of points (about one a minute), to see how long it has stood still.
+        recorded_at_time_from: iso(this.clock() - 90 * MIN),
+        order_by: 'recorded_at_time desc',
+        limit: 100,
+      }),
+    )) as VehicleLocationRow[];
+    if (!locs[0]) return null;
+    const reading = readLocations(locs, state.ride);
+    if (reading.delay != null) state.delay = reading.delay; // between stations: keep the last known delay
+    return { train: trainNumberFromJourneyRef(locs[0].siri_ride__journey_ref), delay: state.delay, observedAt: reading.observedAt };
+  }
+
+  /**
+   * Known delays of first trains that are running now or about to leave, to recheck connections.
+   * At most a few rides (two small queries each), so the search stays fast.
+   */
+  private async liveDelays(originRides: Map<number, RideStopRow[]>, from: string): Promise<Map<number, number>> {
+    const now = this.clock();
+    const soon = [...originRides.entries()]
+      .map(([id, ride]) => ({ id, ride, at: ride.find((r) => String(r.gtfs_stop__code) === from) }))
+      .filter((x) => x.at && t(x.at.departure_time) <= now + 20 * MIN && t(x.ride.at(-1)!.arrival_time) > now)
+      .sort((a, b) => t(b.at!.departure_time) - t(a.at!.departure_time))
+      .slice(0, 4);
+    const out = new Map<number, number>();
+    for (const x of soon) {
+      try {
+        const r = await this.rideReading(x.id, x.ride[0].gtfs_route__line_ref, t(x.at!.departure_time));
+        if (r && r.delay > 0) out.set(x.id, r.delay);
+      } catch {
+        /* no live data: plan with the timetable */
+      }
+    }
+    return out;
+  }
+
   async fetchRealtime(trip: Trip): Promise<Realtime> {
     const delays: Record<string, number> = {};
     // How fresh the data is, per leg: the freshness shown is that of the train you are on now.
@@ -542,33 +600,10 @@ export class StrideSource implements TripSource {
       const rideId = leg.ref?.rideId;
       const lineRef = leg.ref?.lineRef;
       if (rideId == null || lineRef == null) continue;
-      const key = String(rideId);
-
-      // The whole ride's timetable (its first stop is needed to match the SIRI ride).
-      await this.rideRows(Number(rideId), leg.stops[0].departure!);
-      const state = this.live.get(key);
-      if (!state) continue;
-
-      const rideStart = t(state.ride[0].departure_time);
-      const locs = (await this.get(
-        this.url('/siri_vehicle_locations/list', {
-          siri_routes__operator_ref: RAIL,
-          siri_routes__line_ref: lineRef,
-          siri_rides__scheduled_start_time_from: iso(rideStart - 2 * MIN),
-          siri_rides__scheduled_start_time_to: iso(rideStart + 2 * MIN),
-          // An hour and a half of points (about one a minute), to see how long it has stood still.
-          recorded_at_time_from: iso(this.clock() - 90 * MIN),
-          order_by: 'recorded_at_time desc',
-          limit: 100,
-        }),
-      )) as VehicleLocationRow[];
-      const loc = locs[0];
-      if (!loc) continue;
-
-      if (leg.trainNumber === `ride:${rideId}`) leg.trainNumber = trainNumberFromJourneyRef(loc.siri_ride__journey_ref) || leg.trainNumber;
-      const reading = readLocations(locs, state.ride);
-      if (reading.delay != null) state.delay = reading.delay; // between stations: keep the last known delay
-      delays[leg.trainNumber] = state.delay;
+      const reading = await this.rideReading(Number(rideId), Number(lineRef), leg.stops[0].departure!);
+      if (!reading) continue;
+      if (leg.trainNumber === `ride:${rideId}`) leg.trainNumber = reading.train || leg.trainNumber;
+      delays[leg.trainNumber] = reading.delay;
       // How old the information really is: for frozen GPS, when the train last moved.
       observed[l] = reading.observedAt;
     }

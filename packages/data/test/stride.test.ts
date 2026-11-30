@@ -313,6 +313,30 @@ describe('search with one change', () => {
     expect(trip.legs[1].ref!.rideId).toBe(2);
   });
 
+  it('a late first train misses a tight connection and takes the next one', () => {
+    // r1 reaches station 3 at minute 20; r2 leaves at 30, r4 at 50. Running 8 minutes late: 28 + 5 > 30.
+    const r4 = [row(4, 1, 3, 50), row(4, 2, 5, 70)];
+    const onTime = transferTrips(group(r1), group(r2, r4), '1', '5', day, day + 3600_000);
+    expect(onTime[0].legs[1].ref!.rideId).toBe(2);
+    const late = transferTrips(group(r1), group(r2, r4), '1', '5', day, day + 3600_000, { delaysByRide: new Map([[1, 8]]) });
+    expect(late[0].legs[1].ref!.rideId).toBe(4);
+  });
+
+  it('keeps 5 minutes to change by default', () => {
+    const r5 = [row(5, 1, 3, 24), row(5, 2, 5, 34)]; // 4 minutes after r1 arrives: too tight
+    const r6 = [row(6, 1, 3, 25), row(6, 2, 5, 36)]; // 5 minutes: fine
+    const [trip] = transferTrips(group(r1), group(r5, r6), '1', '5', day, day + 3600_000);
+    expect(trip.legs[1].ref!.rideId).toBe(6);
+  });
+
+  it('same arrival: change as late as possible (stay on the first train longer)', () => {
+    // r1 goes on to station 6 at minute 40; r7 passes station 3 at 45 and station 6 at 50, then reaches 5.
+    const r1long = [row(1, 1, 1, 0), row(1, 2, 2, 10), row(1, 3, 3, 20), row(1, 4, 6, 40)];
+    const r7 = [row(7, 1, 3, 45), row(7, 2, 6, 50), row(7, 3, 5, 60)];
+    const [trip] = transferTrips(group(r1long), group(r7), '1', '5', day, day + 3600_000);
+    expect(trip.legs[1].stops[0].stationId).toBe('6');
+  });
+
   it('nothing when the wait would be too long', () => {
     expect(transferTrips(group(r1), group(r2), '1', '5', day, day + 3600_000, { maxChangeMs: 5 * 60_000 })).toHaveLength(0);
   });

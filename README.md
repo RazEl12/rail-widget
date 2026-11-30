@@ -77,7 +77,7 @@ All data comes from the [Open Bus Stride API](https://open-bus-stride-api.hasadn
 - **GPS positions arrive about 5 to 8 minutes late.** That is how the data reaches the server; the app can't make it fresher, so it shows how old the position is.
 - **The delay is an estimate:** it is measured when GPS puts the train at a station. Between stations the last known delay is kept.
 - **No platform numbers.**
-- **At most one change.** Changes are searched when there are fewer than 4 direct trains in the next 3 hours; that search takes a few seconds longer.
+- **At most one change.** Changes are searched when there are fewer than 4 direct trains in the next 3 hours; that search takes a few seconds longer. Connections keep at least 5 minutes to change trains, and take into account the live delay of a first train that is already running (a late train won't be matched with a connection it will miss). On board, the widget warns when the connection gets tight.
 - **The GPS feed sometimes freezes:** the server keeps repeating the last position. When a train "stands" at a station far longer than the timetable allows, the app treats the GPS as frozen: it takes the delay from when the train got there and marks the position as uncertain, instead of reporting a huge delay.
 
 A comparison of every data source that was checked (Ministry of Transport SIRI, the Israel Railways website API, GTFS, Moovit) is in [research/REPORT.md](research/REPORT.md) (Hebrew).

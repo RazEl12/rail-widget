@@ -118,6 +118,13 @@ export function Widget({
   const xferDep = xfer ? xfer.at.departure! + (realtime.delays[xfer.train] ?? 0) * MIN : 0;
   const lastName = nm(last.stationId, last.name);
   const head = headline(t, p, name, now, departs, lastName);
+  // Is the change still reachable with the delays known now? (expected arrival vs. next train's departure)
+  let changeSlack: number | null = null;
+  if (xfer && xferLeg > 0 && p.state !== 'transfer') {
+    const prev = trip.legs[xferLeg - 1];
+    const arriveAt = prev.stops.at(-1)!.arrival! + (realtime.delays[prev.trainNumber] ?? 0) * MIN;
+    changeSlack = Math.round((xferDep - arriveAt) / MIN);
+  }
 
   const rows = buildRows(trip, realtime, nm);
   // The first stop of a later leg is the transfer station, shown as the last row of the previous leg.
@@ -188,6 +195,10 @@ export function Widget({
           <dd className="tm">{hhmm(p.destinationEta)}</dd>
         </div>
       </dl>
+
+      {changeSlack != null && changeSlack < 3 && (
+        <div className="risk">{changeSlack < 1 ? t.connectionMissed : t.connectionRisk(changeSlack)}</div>
+      )}
 
       <div className="status">
         <span className={`delay ${delay == null ? 'none' : late ? 'late' : 'ok'}`}>

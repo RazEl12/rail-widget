@@ -6,6 +6,7 @@ import type { Prefs, RailBackend, Route, WidgetState } from '../shared';
  * Browser demo backend (npm run demo): sample data, no Electron, no network.
  * URL options: ?ago=40 opens a trip that left 40 minutes ago, ?stale=20 makes its data 20 minutes old,
  * ?transfer uses a trip with a change of train. Without ?ago the picker opens.
+ * ?delay=7 makes the first train 7 minutes late.
  * ?lang=en|he starts in that language (default: the browser's language).
  * ?tick re-sends the state every second and makes search take 2.5s, like the real app
  * (which re-sends state on every real-time poll while a slow search may be running).
@@ -22,6 +23,8 @@ export function demoBackend(): RailBackend {
 
   const select = async (trip: Trip) => {
     const rt = await src.fetchRealtime(trip);
+    // ?delay=N: the first train runs N minutes late (to see a connection at risk).
+    if (q.get('delay') != null) rt.delays[trip.legs[0].trainNumber] = Number(q.get('delay'));
     if (q.get('stale') != null) rt.fetchedAt = Date.now() - Number(q.get('stale')) * 60_000;
     state = { trip, realtime: rt, checkedAt: Date.now() };
     emit();
