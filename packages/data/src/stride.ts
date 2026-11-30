@@ -125,7 +125,7 @@ export function directTrips(rows: RideStopRow[], from: string, to: string, start
         lon: s.gtfs_stop__lon,
       });
     }
-    const leg: Leg = { trainNumber: String(rideId), stops: legStops, ref: { rideId, lineRef: stops[0].gtfs_route__line_ref } };
+    const leg: Leg = { trainNumber: `ride:${rideId}`, stops: legStops, ref: { rideId, lineRef: stops[0].gtfs_route__line_ref } };
     trips.push({ id: `stride-${rideId}-${from}-${to}`, legs: [leg] });
   }
   return trips.sort((a, b) => a.legs[0].stops[0].departure! - b.legs[0].stops[0].departure!);
@@ -261,7 +261,7 @@ export class StrideSource implements TripSource {
       const loc = locs[0];
       if (!loc) continue;
 
-      if (leg.trainNumber === String(rideId)) leg.trainNumber = trainNumberFromJourneyRef(loc.siri_ride__journey_ref) || leg.trainNumber;
+      if (leg.trainNumber === `ride:${rideId}`) leg.trainNumber = trainNumberFromJourneyRef(loc.siri_ride__journey_ref) || leg.trainNumber;
       const d = delayFromLocation(loc, state.ride);
       if (d != null) state.delay = d; // between stations: keep the last known delay
       delays[leg.trainNumber] = state.delay;

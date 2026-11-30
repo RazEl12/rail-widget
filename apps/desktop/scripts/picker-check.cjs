@@ -11,18 +11,18 @@ const { chromium } = require('playwright');
   const results = {};
   const pick = async (input, text) => { await p.locator('.field input').nth(input).fill(text); await p.locator('.suggest li').first().click(); };
   await p.goto(base + '?tick&ago=40');
-  await p.waitForSelector('.stops');
-  const firstDep = await p.locator('.stops li .t').first().textContent();
+  await p.waitForSelector('.compact');
+  const firstDep = await p.locator('.times-grid .tm b').last().textContent();
   await p.getByText('נסיעה אחרת').click();
   await pick(0, 'חיפה'); await pick(1, 'תל');
   await p.waitForTimeout(4000); // several ticks, search finishes after 2.5s
-  results.pickerSurvivesTicks = await p.locator('.trips li').count() > 0 && await p.locator('.stops').count() === 0;
+  results.pickerSurvivesTicks = await p.locator('.trips li').count() > 0 && await p.locator('.compact').count() === 0;
   if (results.pickerSurvivesTicks) {
     // choose a different train (the 2nd one in the list)
     const want = (await p.locator('.trips li .times').nth(1).textContent()).split('←')[0].trim();
     await p.locator('.trips li button').nth(1).click();
-    await p.waitForSelector('.stops'); await p.waitForTimeout(1500);
-    const dep = (await p.locator('.stops li .t').first().textContent()).trim();
+    await p.waitForSelector('.compact'); await p.waitForTimeout(1500);
+    const dep = (await p.locator('.times-grid .tm b').last().textContent()).trim();
     results.differentTrainShown = { want, got: dep, ok: dep !== firstDep.trim() };
     // field edit: choose a station, then type to change it
     await p.getByText('נסיעה אחרת').click();
@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
     await p.waitForSelector('.trips li', { timeout: 8000 });
     await p.locator('.trips li button').first().click();
     await p.waitForTimeout(800);
-    results.pickerClosesOnClick = await p.locator('.stops').count() === 1;
+    results.pickerClosesOnClick = await p.locator('.compact').count() === 1;
   }
   console.log(JSON.stringify(results, null, 1), errs.length ? errs : '');
   await b.close();

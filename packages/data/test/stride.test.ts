@@ -44,6 +44,8 @@ describe('Stride parsing', () => {
       expect(s[0].arrival).toBeNull();
       expect(s.at(-1)!.departure).toBeNull();
       expect(s[0].lat).toBeGreaterThan(32);
+      // Until live data names the train, the placeholder must not look like a train number.
+      expect(trip.legs[0].trainNumber).not.toMatch(/^\d+$/);
     }
     // Tel Aviv -> Haifa uses the third ride.
     expect(directTrips(rows, TLV, HAIFA, dayStart, dayEnd)).toHaveLength(1);
