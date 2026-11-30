@@ -1,0 +1,45 @@
+import type { Realtime, Stop, Trip } from '@rail/core';
+import type { TripSource } from './source.js';
+
+/**
+ * Sample Haifa -> Tel Aviv trip for development. Times are made up, relative to `start`.
+ * Not a real timetable.
+ */
+export function sampleTrip(start: Date): Trip {
+  const base = start.getTime();
+  const at = (min: number) => base + min * 60_000;
+  const s = (id: string, name: string, arr: number | null, dep: number | null): Stop => ({
+    stationId: id,
+    name,
+    arrival: arr == null ? null : at(arr),
+    departure: dep == null ? null : at(dep),
+  });
+  return {
+    id: 'sample-haifa-tlv',
+    legs: [
+      {
+        trainNumber: 'SAMPLE-1',
+        stops: [
+          s('haifa', 'חיפה מרכז השמונה', null, 0),
+          s('hof-hacarmel', 'חוף הכרמל', 8, 9),
+          s('binyamina', 'בנימינה', 28, 29),
+          s('netanya', 'נתניה', 47, 48),
+          s('herzliya', 'הרצליה', 59, 60),
+          s('tlv', 'תל אביב סבידור', 69, null),
+        ],
+      },
+    ],
+  };
+}
+
+export class FixtureSource implements TripSource {
+  constructor(private delayMinutes = 3) {}
+  async searchTrips(_from: string, _to: string, when: Date): Promise<Trip[]> {
+    return [sampleTrip(when)];
+  }
+  async fetchRealtime(trip: Trip): Promise<Realtime> {
+    const delays: Record<string, number> = {};
+    for (const leg of trip.legs) delays[leg.trainNumber] = this.delayMinutes;
+    return { delays, fetchedAt: Date.now() };
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "rail-widget",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p packages/data && tsc -p apps/desktop",
+    "demo": "npm run dev -w apps/desktop",
+    "cli": "tsx packages/data/src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
