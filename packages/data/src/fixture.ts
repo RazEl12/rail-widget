@@ -32,10 +32,24 @@ export function sampleTrip(start: Date): Trip {
   };
 }
 
+/** Sample trip with a transfer: Netanya -> Tel Aviv, change to a train to Jerusalem. Made-up times. */
+export function sampleTransferTrip(start: Date): Trip {
+  const base = start.getTime();
+  const at = (min: number | null) => (min == null ? null : base + min * 60_000);
+  const s = (id: string, name: string, arr: number | null, dep: number | null): Stop => ({ stationId: id, name, arrival: at(arr), departure: at(dep) });
+  return {
+    id: 'sample-transfer',
+    legs: [
+      { trainNumber: 'SAMPLE-A', stops: [s('netanya', 'נתניה', null, 0), s('herzliya', 'הרצליה', 11, 12), s('tlv-hahagana', 'תל אביב ההגנה', 24, null)] },
+      { trainNumber: 'SAMPLE-B', stops: [s('tlv-hahagana', 'תל אביב ההגנה', null, 32), s('ben-gurion', 'נתב״ג', 42, 43), s('jlm-navon', 'ירושלים יצחק נבון', 67, null)] },
+    ],
+  };
+}
+
 export class FixtureSource implements TripSource {
-  constructor(private delayMinutes = 3) {}
+  constructor(private delayMinutes = 3, private withTransfer = false) {}
   async searchTrips(_from: string, _to: string, when: Date): Promise<Trip[]> {
-    return [sampleTrip(when)];
+    return [this.withTransfer ? sampleTransferTrip(when) : sampleTrip(when)];
   }
   async fetchRealtime(trip: Trip): Promise<Realtime> {
     const delays: Record<string, number> = {};

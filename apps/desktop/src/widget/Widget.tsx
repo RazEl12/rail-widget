@@ -11,10 +11,10 @@ function badge(p: Position): { text: string; cls: string } {
   return { text: `לא ודאי · ${ago}`, cls: 'unc' };
 }
 
-function stateLine(p: Position, nextName: string, now: number): string {
+function stateLine(p: Position, nextName: string, now: number, departs: number): string {
   switch (p.state) {
     case 'before':
-      return `יוצאת בעוד ${mins(p.nextEta - now)} דק׳ לכיוון ${nextName}`;
+      return `יוצאת בעוד ${mins(departs - now)} דק׳`;
     case 'dwelling':
       return `עומדת בתחנה · הבאה: ${nextName}`;
     case 'moving':
@@ -26,6 +26,33 @@ function stateLine(p: Position, nextName: string, now: number): string {
   }
 }
 
+interface Row {
+  ref: StopRef;
+  name: string;
+  time: number;
+  isDest: boolean;
+  transfer?: { train: string; dep: number };
+}
+
+/** One row per station; transfer stations appear once, with the next train's departure. */
+function buildRows(trip: Trip, rt: Realtime): Row[] {
+  const rows: Row[] = [];
+  trip.legs.forEach((leg, l) => {
+    const d = (rt.delays[leg.trainNumber] ?? 0) * 60_000;
+    leg.stops.forEach((s, i) => {
+      if (l > 0 && i === 0) return;
+      const row: Row = { ref: { leg: l, stop: i }, name: s.name, time: (s.arrival ?? s.departure)! + d, isDest: false };
+      const nextLeg = trip.legs[l + 1];
+      if (i === leg.stops.length - 1 && nextLeg) {
+        row.transfer = { train: nextLeg.trainNumber, dep: nextLeg.stops[0].departure! + (rt.delays[nextLeg.trainNumber] ?? 0) * 60_000 };
+      }
+      rows.push(row);
+    });
+  });
+  rows[rows.length - 1].isDest = true;
+  return rows;
+}
+
 export function Widget({ trip, realtime, now, onHide }: { trip: Trip; realtime: Realtime; now: number; onHide: () => void }) {
   const p = estimatePosition(trip, now, realtime);
   const b = badge(p);
@@ -34,7 +61,13 @@ export function Widget({ trip, realtime, now, onHide }: { trip: Trip; realtime: 
   const last = lastLeg.stops[lastLeg.stops.length - 1];
   const nextName = trip.legs[p.next.leg].stops[p.next.stop].name;
   const firstDelay = realtime.delays[trip.legs[0].trainNumber] ?? 0;
-  const inRange = (r: StopRef) => p.range != null && compareRef(r, p.range.from) >= 0 && compareRef(r, p.range.to) <= 0;
+  const rows = buildRows(trip, realtime);
+  // The first stop of a later leg is the transfer station, shown as the last row of the previous leg.
+  const norm = (r: StopRef): StopRef => (r.leg > 0 && r.stop === 0 ? { leg: r.leg - 1, stop: trip.legs[r.leg - 1].stops.length - 1 } : r);
+  const at = norm(p.at);
+  const range = p.range && { from: norm(p.range.from), to: norm(p.range.to) };
+  const inRange = (r: StopRef) => range != null && compareRef(r, range.from) >= 0 && compareRef(r, range.to) <= 0;
+  const departs = first.departure! + firstDelay * 60_000;
   const dotCls = p.confidence === 'live' ? 'live' : p.confidence === 'estimated' ? 'est' : 'unc';
 
   return (
@@ -52,35 +85,31 @@ export function Widget({ trip, realtime, now, onHide }: { trip: Trip; realtime: 
         {firstDelay > 0 && <span>עיכוב {firstDelay} דק׳</span>}
       </div>
 
-      {trip.legs.map((leg, l) => (
-        <div key={l}>
-          {l > 0 && <div className="xfer">החלפה לרכבת {leg.trainNumber}</div>}
-          <ol className="stops">
-            {leg.stops.map((s, i) => {
-              // Skip the first stop of later legs: it is the transfer station shown above.
-              if (l > 0 && i === 0) return null;
-              const ref = { leg: l, stop: i };
-              const passed = compareRef(ref, p.at) <= 0;
-              const segAfter = compareRef(ref, p.at) === 0 && p.state !== 'arrived';
-              const time = (s.arrival ?? s.departure)! + (realtime.delays[leg.trainNumber] ?? 0) * 60_000;
-              const isLast = l === trip.legs.length - 1 && i === leg.stops.length - 1;
-              const cls = [passed ? 'done' : '', isLast ? 'dest' : '', inRange(ref) ? 'range' : ''].join(' ');
-              return (
-                <li key={i} className={cls}>
-                  <span className="name">{s.name}</span>
-                  <span className="t">{hhmm(time)}</span>
-                  {segAfter && !p.range && (
-                    <i className={`train ${dotCls}`} style={{ top: `calc(${p.segmentProgress * 100}% + 2px)` }} />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ))}
+      <ol className="stops">
+        {rows.map((row) => {
+          const ref = row.ref;
+          const passed = compareRef(ref, at) <= 0;
+          const segAfter = compareRef(ref, at) === 0 && p.state !== 'arrived';
+          const cls = [passed ? 'done' : '', row.isDest ? 'dest' : '', inRange(ref) ? 'range' : ''].join(' ');
+          return (
+            <li key={`${ref.leg}-${ref.stop}`} className={cls}>
+              <span className="name">
+                {row.name}
+                {row.transfer && (
+                  <small className="xfer">
+                    החלפה לרכבת {row.transfer.train} · {hhmm(row.transfer.dep)}
+                  </small>
+                )}
+              </span>
+              <span className="t">{hhmm(row.time)}</span>
+              {segAfter && !p.range && <i className={`train ${dotCls}`} style={{ top: `calc(${p.segmentProgress * 100}% + 2px)` }} />}
+            </li>
+          );
+        })}
+      </ol>
 
       <footer>
-        <span>{stateLine(p, nextName, now)}</span>
+        <span>{stateLine(p, nextName, now, departs)}</span>
         <span>
           יעד <b>{hhmm(p.destinationEta)}</b>
         </span>

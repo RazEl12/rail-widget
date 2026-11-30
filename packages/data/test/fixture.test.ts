@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { estimatePosition, validateTrip } from '@rail/core';
-import { FixtureSource, sampleTrip } from '../src/index.js';
+import { FixtureSource, sampleTransferTrip, sampleTrip } from '../src/index.js';
 
 describe('fixture source', () => {
-  it('produces a valid trip', () => {
+  it('produces valid trips', () => {
     expect(() => validateTrip(sampleTrip(new Date()))).not.toThrow();
+    expect(() => validateTrip(sampleTransferTrip(new Date()))).not.toThrow();
   });
   it('works end to end with the engine', async () => {
     const src = new FixtureSource(3);

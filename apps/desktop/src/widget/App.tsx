@@ -6,7 +6,7 @@ import { Widget } from './Widget';
 /**
  * In Electron the state comes from the main process (window.rail).
  * In a plain browser (npm run demo) we use sample data so the widget can be developed without Electron.
- * Browser demo URL options: ?ago=40 (minutes since departure), ?stale=20 (minutes since last update).
+ * Browser demo URL options: ?ago=40 (minutes since departure), ?stale=20 (minutes since last update), ?transfer (trip with a change of train).
  */
 export function App() {
   const [state, setState] = useState<WidgetState | null>(null);
@@ -20,7 +20,7 @@ export function App() {
       const q = new URLSearchParams(location.search);
       const ago = Number(q.get('ago') ?? 40);
       const stale = q.get('stale');
-      const src = new FixtureSource(3);
+      const src = new FixtureSource(3, q.has('transfer'));
       src.searchTrips('', '', new Date(Date.now() - ago * 60_000)).then(async ([trip]) => {
         const rt = await src.fetchRealtime(trip);
         if (stale != null) rt.fetchedAt = Date.now() - Number(stale) * 60_000;

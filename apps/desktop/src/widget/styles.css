@@ -39,7 +39,8 @@ header strong { font-size: 15px; }
 .train.live { background: var(--live); box-shadow: 0 0 0 2px var(--live); }
 .train.est { background: var(--est); box-shadow: 0 0 0 2px var(--est); }
 .train.unc { background: var(--unc); box-shadow: 0 0 0 2px var(--unc); }
-.xfer { font-size: 12px; color: var(--mute); border-top: 1px dashed var(--rule); padding: 6px 0 8px; }
+.name { display: flex; flex-direction: column; }
+.xfer { font-size: 12px; color: var(--est); font-weight: 500; }
 footer { border-top: 1px solid var(--rule); padding-top: 10px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 footer b { font-size: 15px; }
 .warn { margin-top: 8px; font-size: 12px; color: var(--est); }
