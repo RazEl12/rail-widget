@@ -99,10 +99,6 @@ A search is two small queries: the trains stopping at your departure station and
 
 **Not affiliated with Israel Railways.** Train data comes from the Ministry of Transport via the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by [Hasadna](https://www.hasadna.org.il); times and positions can be late or wrong. Check the official Israel Railways app or station boards before relying on a connection.
 
-## Sharing
-
-This repository is private. To let others download it, add them under *Settings → Collaborators*, or make the repository public.
-
 ## Status
 
 - [x] Position engine: changes, per-train delay, three confidence levels
