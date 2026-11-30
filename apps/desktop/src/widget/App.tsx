@@ -38,5 +38,5 @@ export function App() {
   });
 
   if (!state?.trip) return <div className="card empty">אין נסיעה פעילה</div>;
-  return <Widget trip={state.trip} realtime={state.realtime} now={now} onHide={() => window.rail?.hide()} />;
+  return <Widget trip={state.trip} realtime={state.realtime} thresholds={state.thresholds} now={now} onHide={() => window.rail?.hide()} />;
 }

@@ -7,6 +7,9 @@ export interface Stop {
   /** Scheduled departure. null for the last stop of a leg. */
   departure: number | null;
   platform?: string;
+  /** Station coordinates, when the data source provides them. */
+  lat?: number;
+  lon?: number;
 }
 
 /** One train ride: from the station you board to the station you get off. */
@@ -14,6 +17,8 @@ export interface Leg {
   trainNumber: string;
   /** Ordered stops, first = boarding station, last = alighting station. At least 2. */
   stops: Stop[];
+  /** Data-source specific ids used to find this train's real-time data. */
+  ref?: Record<string, string | number>;
 }
 
 /** A whole journey, possibly with transfers between trains. */

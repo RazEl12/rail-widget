@@ -1,4 +1,4 @@
-import { compareRef, estimatePosition, type Position, type Realtime, type StopRef, type Trip } from '@rail/core';
+import { compareRef, estimatePosition, type EstimateOptions, type Position, type Realtime, type StopRef, type Trip } from '@rail/core';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 const mins = (ms: number) => Math.max(0, Math.round(ms / 60_000));
@@ -53,8 +53,20 @@ function buildRows(trip: Trip, rt: Realtime): Row[] {
   return rows;
 }
 
-export function Widget({ trip, realtime, now, onHide }: { trip: Trip; realtime: Realtime; now: number; onHide: () => void }) {
-  const p = estimatePosition(trip, now, realtime);
+export function Widget({
+  trip,
+  realtime,
+  thresholds,
+  now,
+  onHide,
+}: {
+  trip: Trip;
+  realtime: Realtime;
+  thresholds?: EstimateOptions;
+  now: number;
+  onHide: () => void;
+}) {
+  const p = estimatePosition(trip, now, realtime, thresholds);
   const b = badge(p);
   const first = trip.legs[0].stops[0];
   const lastLeg = trip.legs[trip.legs.length - 1];

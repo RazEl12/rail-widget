@@ -1,9 +1,11 @@
-import type { Realtime, Trip } from '@rail/core';
+import type { EstimateOptions, Realtime, Trip } from '@rail/core';
 
 /** What the main process sends to the widget. */
 export interface WidgetState {
   trip: Trip | null;
   realtime: Realtime;
+  /** Confidence thresholds for this data source (its data may always be a few minutes old). */
+  thresholds?: EstimateOptions;
 }
 
 /** API exposed to the widget by preload.ts as `window.rail`. */
