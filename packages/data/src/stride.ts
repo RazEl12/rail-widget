@@ -209,10 +209,20 @@ interface LegLive {
   delay: number;
 }
 
+/** Search results are reused for this long (the timetable does not change minute to minute). */
+const SEARCH_CACHE_MS = 2 * MIN;
+
 export class StrideSource implements TripSource {
   private live = new Map<string, LegLive>();
+  private searches = new Map<string, { at: number; start: number; end: number; trips: Trip[] }>();
+  /** Searches still running, so a second identical search waits for the first instead of asking again. */
+  private inflight = new Map<string, Promise<Trip[]>>();
 
-  constructor(private base = STRIDE_URL, private get: Fetch = defaultFetch) {}
+  constructor(
+    private base = STRIDE_URL,
+    private get: Fetch = defaultFetch,
+    private clock: () => number = Date.now,
+  ) {}
 
   private url(path: string, params: Record<string, string | number>) {
     const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
@@ -280,11 +290,31 @@ export class StrideSource implements TripSource {
     const d = resolveStation(STATIONS, to);
     const start = when.getTime();
     const end = start + windowMinutes * MIN;
-    const originRows = await this.stopsAt(f, start - 5 * MIN, end);
-    if (originRows.length === 0) return [];
-    // Trains leaving near the end of the window may arrive up to ~4 hours later.
-    const destRows = await this.stopsAt(d, start, end + 4 * 60 * MIN);
-    return targetedTrips(originRows, destRows, f, d, start, end);
+    // Same route searched moments ago (e.g. prefetched at startup, or picker reopened): reuse it.
+    const key = `${f}>${d}`;
+    const hit = this.searches.get(key);
+    if (hit && this.clock() - hit.at < SEARCH_CACHE_MS && Math.abs(hit.start - start) < SEARCH_CACHE_MS && hit.end >= end - SEARCH_CACHE_MS) {
+      return hit.trips.filter((t) => {
+        const dep = t.legs[0].stops[0].departure!;
+        return dep >= start && dep <= end;
+      });
+    }
+    const running = this.inflight.get(key);
+    if (running) return running;
+    const search = (async () => {
+      const originRows = await this.stopsAt(f, start - 5 * MIN, end);
+      // Trains leaving near the end of the window may arrive up to ~4 hours later.
+      const destRows = originRows.length ? await this.stopsAt(d, start, end + 4 * 60 * MIN) : [];
+      const trips = targetedTrips(originRows, destRows, f, d, start, end);
+      this.searches.set(key, { at: this.clock(), start, end, trips });
+      return trips;
+    })();
+    this.inflight.set(key, search);
+    try {
+      return await search;
+    } finally {
+      this.inflight.delete(key);
+    }
   }
 
   /** The whole ride's timetable, cached (also used to match live GPS data). */

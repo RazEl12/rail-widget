@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { Realtime, Trip } from '@rail/core';
+import { nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 
@@ -112,9 +112,10 @@ let failures = 0;
 async function poll() {
   if (pollTimer) clearTimeout(pollTimer);
   pollTimer = null;
-  let wait = POLL_MS;
   const trip = state.trip;
-  if (trip) {
+  if (!trip) return; // nothing to follow; select-trip starts polling again
+  let wait: number | null = POLL_MS;
+  {
     try {
       const rt: Realtime = await source.fetchRealtime(trip);
       if (state.trip === trip) {
@@ -123,13 +124,28 @@ async function poll() {
         send();
       }
       failures = 0;
+      // Rarely while departure is far away; stop once the trip is over.
+      const lastTrain = trip.legs[trip.legs.length - 1].trainNumber;
+      wait = nextPollDelay(trip, Date.now(), state.realtime.delays[lastTrain] ?? 0, { activeMs: POLL_MS });
     } catch (err) {
       failures++;
       wait = Math.min(POLL_MS * 2 ** failures, MAX_BACKOFF_MS);
       console.warn(`realtime fetch failed (${failures}), retry in ${wait / 1000}s:`, err);
     }
   }
-  pollTimer = setTimeout(poll, wait);
+  if (wait != null) pollTimer = setTimeout(poll, wait);
+}
+
+/** Search the last route in the background at startup, so the prefilled picker shows trains at once. */
+async function prewarm() {
+  if (state.trip) return;
+  const route = (await readPrefs()).lastRoute;
+  if (!route) return;
+  try {
+    await source.searchTrips(route.from, route.to, new Date(Date.now() - 60 * 60_000));
+  } catch {
+    /* the picker's own search will retry */
+  }
 }
 
 async function loadTrip() {
@@ -185,6 +201,7 @@ app.whenReady().then(async () => {
   await createWindow();
   createTray();
   void poll();
+  void prewarm();
 });
 
 app.on('window-all-closed', () => {

@@ -163,3 +163,42 @@ describe('targeted search', () => {
     expect(STATIONS.find((s) => s.code === '17046')?.city).toBe('תל אביב');
   });
 });
+
+describe('search cache', () => {
+  it('reuses a search of the same route for 2 minutes, then asks again', async () => {
+    let now = dayStart + 8 * 3600_000;
+    let calls = 0;
+    const fake = async (url: string) => {
+      calls++;
+      return new URL(url).searchParams.get('gtfs_stop__code') ? rows : [];
+    };
+    const src = new StrideSource('https://stride.test', fake, () => now);
+    const a = await src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60);
+    expect(calls).toBe(2);
+    now += 60_000;
+    const b = await src.searchTrips(HAIFA, TLV, new Date(dayStart + 30_000), 24 * 60);
+    expect(calls).toBe(2); // from cache
+    expect(b.map((t) => t.id)).toEqual(a.map((t) => t.id));
+    await src.searchTrips(TLV, HAIFA, new Date(dayStart), 24 * 60);
+    expect(calls).toBe(4); // other route: not cached
+    now += 2 * 60_000;
+    await src.searchTrips(HAIFA, TLV, new Date(dayStart + 30_000), 24 * 60);
+    expect(calls).toBe(6); // expired
+  });
+
+  it('two identical searches at the same time share one request', async () => {
+    let calls = 0;
+    const fake = async (url: string) => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 20));
+      return new URL(url).searchParams.get('gtfs_stop__code') ? rows : [];
+    };
+    const src = new StrideSource('https://stride.test', fake);
+    const [a, b] = await Promise.all([
+      src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60),
+      src.searchTrips(HAIFA, TLV, new Date(dayStart), 24 * 60),
+    ]);
+    expect(calls).toBe(2);
+    expect(a).toEqual(b);
+  });
+});
