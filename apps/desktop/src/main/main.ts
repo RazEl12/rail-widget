@@ -349,6 +349,25 @@ ipcMain.handle('clear-trip', async () => {
 });
 ipcMain.on('request-state', send);
 ipcMain.on('hide', () => win?.hide());
+
+// Dragging the minimized icon. Done in code rather than with a CSS drag region, which is only a thin
+// ring around a small circle and does not always work in a transparent window on Windows.
+let dragFrom: { x: number; y: number } | null = null;
+ipcMain.on('drag-window', (_e, phase: 'start' | 'move' | 'end', dx: number, dy: number) => {
+  if (!win) return;
+  if (phase === 'start') {
+    const [x, y] = win.getPosition();
+    dragFrom = { x, y };
+    return;
+  }
+  if (!dragFrom || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  win.setPosition(Math.round(dragFrom.x + dx), Math.round(dragFrom.y + dy));
+  if (phase === 'end') {
+    dragFrom = null;
+    ensureOnScreen();
+    fs.writeFile(boundsFile(), JSON.stringify(win.getBounds())).catch(() => {});
+  }
+});
 ipcMain.on('resize', (_e, height: number) => {
   if (!win || !Number.isFinite(height)) return;
   const h = Math.min(Math.max(Math.ceil(height), 60), 900);

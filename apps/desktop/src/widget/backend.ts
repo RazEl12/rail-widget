@@ -71,6 +71,7 @@ export function demoBackend(): RailBackend {
     setMini: async (mini) => {
       prefs = { ...prefs, mini };
     },
+    dragWindow: () => {},
     hide: () => {},
     quit: () => {},
     resize: () => {},

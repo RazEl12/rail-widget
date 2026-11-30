@@ -80,7 +80,7 @@ export function App() {
   if (mini) {
     return (
       <LangContext.Provider value={lang}>
-        <Mini trip={state?.trip ?? null} realtime={state?.realtime ?? { delays: {}, fetchedAt: null }} thresholds={state?.thresholds} now={now} onExpand={() => setMini(false)} />
+        <Mini trip={state?.trip ?? null} realtime={state?.realtime ?? { delays: {}, fetchedAt: null }} thresholds={state?.thresholds} now={now} onExpand={() => setMini(false)} onDrag={(phase, dx, dy) => backend.dragWindow(phase, dx, dy)} />
       </LangContext.Provider>
     );
   }

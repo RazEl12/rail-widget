@@ -43,6 +43,8 @@ export interface RailBackend {
   setLang(lang: 'he' | 'en'): Promise<void>;
   /** Shrink the window to the small train icon, or open it again. */
   setMini(mini: boolean): Promise<void>;
+  /** Move the window by dragging (screen pixels since the drag started). Used by the minimized icon. */
+  dragWindow(phase: 'start' | 'move' | 'end', dx: number, dy: number): void;
   hide(): void;
   /** Quit the app completely (× only hides it). */
   quit(): void;

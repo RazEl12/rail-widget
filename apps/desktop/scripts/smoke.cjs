@@ -121,6 +121,24 @@ async function flowTest(exe) {
   check(w.bounds.height <= 90, `minimized height is small (got ${w.bounds.height})`);
   check(w.onTop, 'still always on top when minimized');
   check(/\d/.test(await page.locator('.bubble').innerText()), 'minimized icon shows minutes');
+
+  // Drag the minimized icon by its middle: the window moves, and it does not open.
+  const beforeDrag = (await win()).bounds;
+  const box = await page.locator('.bubble').boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(cx - 12 * i, cy + 6 * i);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const after = (await win()).bounds;
+  const moved = Math.hypot(after.x - beforeDrag.x, after.y - beforeDrag.y);
+  check(moved >= 60, `minimized icon can be dragged (moved ${Math.round(moved)} px: ${beforeDrag.x},${beforeDrag.y} -> ${after.x},${after.y})`);
+  check((await page.locator('.mini').count()) === 1, 'dragging does not open the widget');
+  await shot('06-mini-dragged');
+
+  // A click without moving opens it.
   await page.locator('.bubble').click();
   await page.waitForSelector('.w');
   await page.waitForTimeout(800);

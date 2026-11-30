@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { estimatePosition, nextAction, type EstimateOptions, type Realtime, type Trip } from '@rail/core';
 import { stationName } from '@rail/data';
 import { IconTrain } from './Icons';
@@ -17,13 +18,40 @@ export function Mini({
   thresholds,
   now,
   onExpand,
+  onDrag,
 }: {
   trip: Trip | null;
   realtime: Realtime;
   thresholds?: EstimateOptions;
   now: number;
   onExpand: () => void;
+  onDrag: (phase: 'start' | 'move' | 'end', dx: number, dy: number) => void;
 }) {
+  // Press and move: drag the window. Press and release without moving: open the widget.
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const DRAG_THRESHOLD = 4;
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.screenX, y: e.screenY, moved: false };
+    onDrag('start', 0, 0);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.screenX - d.x;
+    const dy = e.screenY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    d.moved = true;
+    onDrag('move', dx, dy);
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (d.moved) onDrag('end', e.screenX - d.x, e.screenY - d.y);
+    else onExpand();
+  };
   const t = useT();
   const lang = useLang();
   let minutes: number | null = null;
@@ -44,8 +72,16 @@ export function Mini({
     }
   }
   return (
-    <div className="mini drag" title={tip}>
-      <button className={`bubble nodrag ${conf}`} onClick={onExpand} aria-label={`${t.expand}: ${tip}`}>
+    <div className="mini" title={tip}>
+      <button
+        className={`bubble ${conf}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => (drag.current = null)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onExpand()}
+        aria-label={`${t.expand}: ${tip}`}
+      >
         {minutes != null ? (
           <>
             <span className="mins">{minutes}</span>
