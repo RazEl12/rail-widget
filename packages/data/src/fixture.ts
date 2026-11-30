@@ -1,9 +1,10 @@
 import type { Realtime, Stop, Trip } from '@rail/core';
 import type { StationInfo, TripSource } from './source.js';
+import { STATIONS } from './stations.js';
 
 /**
- * Sample Haifa -> Tel Aviv trip for development. Times are made up, relative to `start`.
- * Not a real timetable.
+ * Sample Haifa -> Tel Aviv trip for development. Real stations (codes as in stations.ts),
+ * made-up times relative to `start`. Not a real timetable.
  */
 export function sampleTrip(start: Date): Trip {
   const base = start.getTime();
@@ -20,12 +21,12 @@ export function sampleTrip(start: Date): Trip {
       {
         trainNumber: 'SAMPLE-1',
         stops: [
-          s('haifa', 'חיפה מרכז השמונה', null, 0),
-          s('hof-hacarmel', 'חוף הכרמל', 8, 9),
-          s('binyamina', 'בנימינה', 28, 29),
-          s('netanya', 'נתניה', 47, 48),
-          s('herzliya', 'הרצליה', 59, 60),
-          s('tlv', 'תל אביב סבידור', 69, null),
+          s('17016', 'חיפה מרכז', null, 0),
+          s('17020', 'חוף הכרמל', 8, 9),
+          s('17024', 'בנימינה', 28, 29),
+          s('17030', 'נתניה', 47, 48),
+          s('17034', 'הרצליה', 59, 60),
+          s('17038', 'תל אביב מרכז', 69, null),
         ],
       },
     ],
@@ -40,8 +41,8 @@ export function sampleTransferTrip(start: Date): Trip {
   return {
     id: `sample-transfer-${base}`,
     legs: [
-      { trainNumber: 'SAMPLE-A', stops: [s('netanya', 'נתניה', null, 0), s('herzliya', 'הרצליה', 11, 12), s('tlv-hahagana', 'תל אביב ההגנה', 24, null)] },
-      { trainNumber: 'SAMPLE-B', stops: [s('tlv-hahagana', 'תל אביב ההגנה', null, 32), s('ben-gurion', 'נתב״ג', 42, 43), s('jlm-navon', 'ירושלים יצחק נבון', 67, null)] },
+      { trainNumber: 'SAMPLE-A', stops: [s('17030', 'נתניה', null, 0), s('17034', 'הרצליה', 11, 12), s('17104', 'תל אביב ההגנה', 24, null)] },
+      { trainNumber: 'SAMPLE-B', stops: [s('17104', 'תל אביב ההגנה', null, 32), s('17090', 'נתב״ג', 42, 43), s('17118', 'ירושלים/יצחק נבון', 67, null)] },
     ],
   };
 }
@@ -52,10 +53,7 @@ export class FixtureSource implements TripSource {
     return [this.withTransfer ? sampleTransferTrip(when) : sampleTrip(when)];
   }
   async listStations(): Promise<StationInfo[]> {
-    const m = new Map<string, string>();
-    for (const t of [sampleTrip(new Date()), sampleTransferTrip(new Date())])
-      for (const leg of t.legs) for (const s of leg.stops) m.set(s.stationId, s.name);
-    return [...m].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    return STATIONS;
   }
 
   async fetchRealtime(trip: Trip): Promise<Realtime> {
