@@ -7,15 +7,20 @@
     "apps/*"
   ],
   "scripts": {
+    "start": "node scripts/check-node.cjs && npm run start -w apps/desktop",
     "test": "vitest run",
     "typecheck": "tsc -p packages/core && tsc -p packages/data && tsc -p apps/desktop",
     "demo": "npm run dev -w apps/desktop",
-    "cli": "tsx packages/data/src/cli.ts"
+    "cli": "tsx packages/data/src/cli.ts",
+    "dist": "npm run dist -w apps/desktop"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

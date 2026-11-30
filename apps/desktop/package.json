@@ -9,20 +9,63 @@
     "build:renderer": "vite build",
     "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=out --out-extension:.js=.cjs",
     "build": "npm run build:renderer && npm run build:main",
-    "start": "npm run build && electron ."
-  },
-  "dependencies": {
-    "@rail/core": "0.1.0",
-    "@rail/data": "0.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --mac --publish never"
   },
   "devDependencies": {
+    "@rail/core": "0.1.0",
+    "@rail/data": "0.1.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.2.1",
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "vite": "^5.4.11"
-  }
+  },
+  "productName": "Rail Widget",
+  "description": "Floating macOS widget that shows where your Israel Railways train is",
+  "build": {
+    "appId": "com.github.razel12.railwidget",
+    "productName": "Rail Widget",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**",
+      "dist/**",
+      "assets/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.travel",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "dmg": {
+      "title": "Rail Widget"
+    },
+    "electronVersion": "33.4.11"
+  },
+  "author": "RazEl12"
 }

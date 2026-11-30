@@ -7,12 +7,22 @@ npm install
 npm test                                   # טסטים (Vitest): מנוע המיקום, החיפוש ופענוח הנתונים
 npm run typecheck                          # בדיקת טיפוסים לכל החבילות
 npm run demo                               # החלונית בדפדפן עם נתוני דוגמה: http://localhost:5173
-npm run start -w apps/desktop              # האפליקציה עצמה (Electron) עם נתונים אמיתיים
+npm start                                  # האפליקציה עצמה (Electron) עם נתונים אמיתיים
 RAIL_DEMO=1 npm run start -w apps/desktop  # האפליקציה עם נתוני דוגמה
 npm run cli -- "חיפה מרכז" "תל אביב מרכז"  # חיפוש אמיתי בטרמינל: רכבות, מיקום ועיכוב
 ```
 
 לא צריך מפתח API. אם רצים מאחורי פרוקסי (למשל בסביבת ענן), צריך להגדיר `NODE_USE_ENV_PROXY=1` לפני `npm run cli`.
+
+## בניית האפליקציה (DMG)
+
+```bash
+npm run dist     # על Mac: apps/desktop/release/*.dmg + *.zip
+```
+
+ב-GitHub הבנייה רצה ב-workflow ‏[`build-mac.yml`](../.github/workflows/build-mac.yml): ידנית מלשונית Actions, או אוטומטית כשדוחפים תג כמו `v0.2.0`, ואז נוצר גם Release. האפליקציה חתומה חתימה מקומית בלבד (ad-hoc) ולא עברה notarization, ולכן משתמשים צריכים לפתוח אותה בפעם הראשונה עם קליק ימני ← Open.
+
+האייקונים נוצרים בסקריפטים: `node apps/desktop/scripts/app-icon.cjs apps/desktop/build` לאייקון האפליקציה, ו-`node apps/desktop/scripts/tray-icon.cjs apps/desktop/assets` לאייקון שבשורת התפריטים.
 
 ## הדמו בדפדפן
 
