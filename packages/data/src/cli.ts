@@ -16,7 +16,9 @@ const now = Date.now();
 // Include trains that already left in the last 90 minutes, so one may be on the way right now.
 const trips = await src.searchTrips(from, to, new Date(now - 90 * 60_000), 180);
 console.log(`${trips.length} direct trains\n`);
-for (const trip of trips.slice(0, 8)) {
+for (const light of trips.slice(0, 8)) {
+  // Search returns origin + destination only; load the stations between, as the app does on click.
+  const trip = await src.hydrate(light);
   const leg = trip.legs[0];
   const s = leg.stops;
   const rt = await src.fetchRealtime(trip);

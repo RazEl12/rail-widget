@@ -167,6 +167,9 @@ export function Picker({
               ביטול
             </button>
           )}
+          <button className="link quit" onClick={() => backend.quit()}>
+            יציאה
+          </button>
           <button className="x" onClick={() => backend.hide()} aria-label="הסתר">
             ×
           </button>
