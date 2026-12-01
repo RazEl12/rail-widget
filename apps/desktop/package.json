@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build:renderer": "vite build",
-    "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=out --out-extension:.js=.cjs",
+    "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --external:electron-updater --outdir=out --out-extension:.js=.cjs",
     "build": "npm run build:renderer && npm run build:main",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --mac dmg zip --arm64 --publish never && electron-builder --mac dmg zip --x64 --publish never",
@@ -35,6 +35,13 @@
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "RazElezra",
+        "repo": "rail-widget"
+      }
+    ],
     "files": [
       "out/**",
       "dist/**",
@@ -99,5 +106,8 @@
     "afterPack": "build/adhoc-sign.cjs"
   },
   "author": "Raz Elezra",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

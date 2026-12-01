@@ -4,6 +4,7 @@ import path from 'node:path';
 import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
+import { initUpdates, installUpdate, openDownloadPage, updateState } from './updates';
 
 const isWin = process.platform === 'win32';
 const isMac = process.platform === 'darwin';
@@ -252,13 +253,17 @@ function createTray() {
 
 function buildTrayMenu() {
   const he = lang === 'he';
-  tray?.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : showWindow()) },
-      { type: 'separator' },
-      { label: he ? 'יציאה' : 'Quit', role: 'quit' },
-    ]),
-  );
+  const items: Electron.MenuItemConstructorOptions[] = [
+    { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : showWindow()) },
+  ];
+  const update = updateState();
+  if (update === 'downloaded') {
+    items.push({ type: 'separator' }, { label: he ? 'התקן עדכון והפעל מחדש' : 'Install update and restart', click: () => installUpdate() });
+  } else if (update === 'available') {
+    items.push({ type: 'separator' }, { label: he ? 'הורד גרסה חדשה' : 'Download the new version', click: () => openDownloadPage() });
+  }
+  items.push({ type: 'separator' }, { label: he ? 'יציאה' : 'Quit', role: 'quit' });
+  tray?.setContextMenu(Menu.buildFromTemplate(items));
 }
 
 /** Poll for delays. On failure keep the last known data and back off; the widget keeps estimating. */
@@ -405,6 +410,7 @@ app.whenReady().then(async () => {
   await createWindow();
   createTray();
   if (process.env.RAIL_TEST === '1') (globalThis as Record<string, unknown>).__railWin = win;
+  initUpdates({ onChange: buildTrayMenu, he: () => lang === 'he' });
   void poll();
   void prewarm();
 });

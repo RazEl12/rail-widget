@@ -38,7 +38,10 @@ jobs:
               apps/desktop/release/Rail-Widget-*.dmg
               apps/desktop/release/Rail-Widget-*.zip
           - os: windows-latest
-            files: apps/desktop/release/Rail-Widget.exe
+            files: |
+              apps/desktop/release/Rail-Widget.exe
+              apps/desktop/release/latest.yml
+              apps/desktop/release/Rail-Widget.exe.blockmap
     runs-on: ${{ matrix.os }}
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -100,7 +103,8 @@ jobs:
       - name: Check that every download is there
         run: |
           ls -l files
-          for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip Rail-Widget.exe; do
+          # latest.yml is what electron-updater reads to find a new Windows version.
+          for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip Rail-Widget.exe latest.yml; do
             test -s "files/$f" || { echo "::error::missing $f"; exit 1; }
           done
       # A release made as a pre-release on GitHub stays one (the README's "latest" links skip it), so
@@ -125,3 +129,5 @@ jobs:
             files/Rail-Widget-arm64.zip
             files/Rail-Widget-x64.zip
             files/Rail-Widget.exe
+            files/latest.yml
+            files/Rail-Widget.exe.blockmap

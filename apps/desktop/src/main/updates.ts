@@ -1,0 +1,100 @@
+// Auto-updates.
+//
+// Windows: electron-updater does the real thing — it reads latest.yml from the GitHub release,
+// downloads the new installer in the background, and installs it on the next quit. No code signing
+// is needed for this on Windows.
+//
+// macOS: a silent auto-update needs a real Apple Developer ID signature (paid), which this app does
+// not have (it is signed ad hoc). So instead we just ask GitHub for the latest release, and if it is
+// newer we show a notification and offer a tray item that opens the download page. The user updates
+// by hand, but at least they know. When the app gets a real signature, Windows and macOS can share
+// the electron-updater path.
+
+import { app, Notification, shell } from 'electron';
+import { isNewerVersion } from '@rail/core';
+
+const REPO = 'RazElezra/rail-widget';
+const DOWNLOAD_PAGE = `https://github.com/${REPO}/releases/latest`;
+const CHECK_EVERY_MS = 6 * 60 * 60 * 1000; // every 6 hours
+const FIRST_CHECK_MS = 10 * 1000; // a few seconds after launch, so it never slows startup
+
+const isMac = process.platform === 'darwin';
+
+/** 'none': nothing to do. 'downloaded' (Windows): ready to install. 'available' (macOS): ready to download. */
+export type UpdateState = 'none' | 'downloaded' | 'available';
+let state: UpdateState = 'none';
+let downloadUrl = DOWNLOAD_PAGE;
+let onChange: (() => void) | null = null;
+let he: () => boolean = () => false;
+
+export const updateState = (): UpdateState => state;
+
+/** Start checking for updates. No-op in dev, tests and the demo, so they never hit the network. */
+export function initUpdates(opts: { onChange: () => void; he: () => boolean }): void {
+  onChange = opts.onChange;
+  he = opts.he;
+  if (!app.isPackaged || process.env.RAIL_TEST === '1' || process.env.RAIL_DEMO === '1') return;
+  if (isMac) initMac();
+  else initWindows();
+}
+
+/** Windows: restart now and install the downloaded update. */
+export function installUpdate(): void {
+  if (!isMac) void import('electron-updater').then(({ autoUpdater }) => autoUpdater.quitAndInstall());
+}
+
+/** macOS: open the release page so the user can download the new version. */
+export function openDownloadPage(): void {
+  void shell.openExternal(downloadUrl);
+}
+
+function set(next: UpdateState, url?: string) {
+  if (url) downloadUrl = url;
+  if (next === state) return;
+  state = next;
+  onChange?.();
+}
+
+function notify(body: string, onClick?: () => void) {
+  if (!Notification.isSupported()) return;
+  const title = he() ? 'יש גרסה חדשה של Rail Widget' : 'A new version of Rail Widget is available';
+  const n = new Notification({ title, body });
+  if (onClick) n.on('click', onClick);
+  n.show();
+}
+
+async function initWindows() {
+  const { autoUpdater } = await import('electron-updater');
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', () => {
+    set('downloaded');
+    notify(he() ? 'תותקן בפעם הבאה שתצא מהאפליקציה' : 'It will install the next time you quit');
+  });
+  autoUpdater.on('error', (e) => console.error('[updates]', e));
+  const check = () => autoUpdater.checkForUpdates().catch((e) => console.error('[updates]', e));
+  setTimeout(check, FIRST_CHECK_MS);
+  setInterval(check, CHECK_EVERY_MS).unref();
+}
+
+function initMac() {
+  const check = async () => {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+        headers: { 'User-Agent': 'Rail-Widget', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { tag_name?: string; html_url?: string };
+      const latest = (data.tag_name ?? '').replace(/^v/, '');
+      if (latest && isNewerVersion(latest, app.getVersion())) {
+        set('available', data.html_url);
+        notify(he() ? 'לחצו להורדה' : 'Click to download it', openDownloadPage);
+      }
+    } catch (e) {
+      console.error('[updates]', e);
+    }
+  };
+  setTimeout(check, FIRST_CHECK_MS);
+  setInterval(check, CHECK_EVERY_MS).unref();
+}
