@@ -185,7 +185,6 @@ Ideas for later, not promises. Most of them push on the thing this app is really
 - [x] Windows (installer, tray, tested in CI)
 - [ ] Control from a phone
 - [ ] Optional caching server, with a server → API → local-cache fallback ([Roadmap](#roadmap))
-- [ ] Speed-based position between stations
 - [ ] Wi-Fi-based station detection (experimental)
 - [ ] Alert before your stop
 - [ ] Launch at login
