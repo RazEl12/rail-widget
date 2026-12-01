@@ -161,6 +161,7 @@ Ideas for later, not promises. Most of them push on the thing this app is really
 
 **Smaller things.**
 - A heads-up before your stop (a sound or a system notification).
+- Automatic updates, so you do not re-download each release by hand.
 - Start automatically at login.
 - Proper code signing (Apple notarization, Windows signing) to drop the first-launch warnings.
 - Trips with more than one change.
@@ -187,6 +188,7 @@ Ideas for later, not promises. Most of them push on the thing this app is really
 - [ ] Optional caching server, with a server → API → local-cache fallback ([Roadmap](#roadmap))
 - [ ] Wi-Fi-based station detection (experimental)
 - [ ] Alert before your stop
+- [ ] Automatic updates
 - [ ] Launch at login
 - [ ] Signed apps (Apple notarization, Windows signing)
 - [ ] Trips with more than one change
