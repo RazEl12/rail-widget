@@ -254,6 +254,8 @@ function createTray() {
 function buildTrayMenu() {
   const he = lang === 'he';
   const items: Electron.MenuItemConstructorOptions[] = [
+    { label: `Rail Widget ${app.getVersion()}`, enabled: false },
+    { type: 'separator' },
     { label: he ? 'הצג / הסתר' : 'Show / hide', click: () => (win?.isVisible() ? win.hide() : showWindow()) },
   ];
   const update = updateState();
