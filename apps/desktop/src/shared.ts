@@ -26,6 +26,8 @@ export interface Prefs {
   mini?: boolean;
   /** Look of the widget: the default macOS panel, or the translucent Golden Gate style. */
   theme?: 'classic' | 'glass';
+  /** Alert this many minutes before reaching the destination. 0 or unset = off. */
+  alarmMinutes?: number;
 }
 
 /** Everything the UI needs from the backend: Electron main (via preload) or the browser demo. */
@@ -45,6 +47,8 @@ export interface RailBackend {
   setLang(lang: 'he' | 'en'): Promise<void>;
   /** Remember the chosen look (classic / Golden Gate glass). */
   setTheme(theme: 'classic' | 'glass'): Promise<void>;
+  /** Alert this many minutes before the destination; 0 turns it off. */
+  setAlarm(minutes: number): Promise<void>;
   /** Shrink the window to the small train icon, or open it again. */
   setMini(mini: boolean): Promise<void>;
   /** Move the window by dragging (screen pixels since the drag started). Used by the minimized icon. */

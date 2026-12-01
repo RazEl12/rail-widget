@@ -22,6 +22,8 @@ export const IconSettings = ({ size = 14, title }: P) => (
   </svg>
 );
 export const IconRoute = ({ size = 15, title }: P) => svg(size, title, <><circle cx="4" cy="4" r="1.8" /><circle cx="12" cy="12" r="1.8" /><path d="M5.8 4H10a2 2 0 010 4H6a2 2 0 000 4h4.2" /></>);
+export const IconBell = ({ size = 12, title }: P) =>
+  svg(size, title, <><path d="M8 2.2c-2 0-3.3 1.5-3.3 3.6 0 2.6-.9 3.6-1.5 4.3-.2.3 0 .7.4.7h8.8c.4 0 .6-.4.4-.7-.6-.7-1.5-1.7-1.5-4.3C11.3 3.7 10 2.2 8 2.2z" /><path d="M6.6 12.9a1.5 1.5 0 0 0 2.8 0" /></>);
 export const IconPower = ({ size = 15, title }: P) => svg(size, title, <path d="M8 2v6M4.6 4.2a5 5 0 106.8 0" />);
 export const IconMinimize = ({ size = 14, title }: P) => svg(size, title, <path d="M9.5 2.5v4h4M6.5 13.5v-4h-4M9.5 6.5L14 2M6.5 9.5L2 14" />);
 /** Front view of a train (same drawing as the menu bar icon). */

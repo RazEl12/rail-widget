@@ -13,6 +13,7 @@ const bridge: RailBackend = {
   toggleFavorite: (route) => ipcRenderer.invoke('toggle-favorite', route),
   setLang: (lang) => ipcRenderer.invoke('set-lang', lang),
   setTheme: (theme) => ipcRenderer.invoke('set-theme', theme),
+  setAlarm: (minutes) => ipcRenderer.invoke('set-alarm', minutes),
   setMini: (mini) => ipcRenderer.invoke('set-mini', mini),
   dragWindow: (phase, dx, dy) => ipcRenderer.send('drag-window', phase, dx, dy),
   hide: () => ipcRenderer.send('hide'),

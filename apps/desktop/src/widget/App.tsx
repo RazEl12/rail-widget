@@ -19,6 +19,7 @@ export function App() {
   const [lang, setLangState] = useState<Lang>(defaultLang());
   const [mini, setMiniState] = useState(false);
   const [theme, setThemeState] = useState<'classic' | 'glass'>('classic');
+  const [alarmMinutes, setAlarmState] = useState(0);
   // Id of a trip just chosen in the picker, until the backend confirms it.
   const pending = useRef<string | null>(null);
 
@@ -38,6 +39,7 @@ export function App() {
       if (p.lang) setLangState(p.lang);
       if (p.mini) setMiniState(true);
       if (p.theme) setThemeState(p.theme);
+      if (p.alarmMinutes) setAlarmState(p.alarmMinutes);
     });
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
@@ -64,6 +66,10 @@ export function App() {
   const changeTheme = (t: 'classic' | 'glass') => {
     setThemeState(t);
     void backend.setTheme(t);
+  };
+  const changeAlarm = (minutes: number) => {
+    setAlarmState(minutes);
+    void backend.setAlarm(minutes);
   };
 
   // Keep the window exactly as tall as the card, whenever its size changes (also for changes inside a
@@ -124,6 +130,8 @@ export function App() {
       checkedAt={state.checkedAt}
       theme={theme}
       onTheme={changeTheme}
+      alarmMinutes={alarmMinutes}
+      onAlarm={changeAlarm}
     />
     </LangContext.Provider>
   );

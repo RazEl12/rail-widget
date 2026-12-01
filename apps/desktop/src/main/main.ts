@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, screen, Tray } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
@@ -66,6 +66,9 @@ let tray: Tray | null = null;
 let isMini = false;
 /** UI language for the menu bar (the window gets it from prefs itself). */
 let lang: 'he' | 'en' = app.getLocale().toLowerCase().startsWith('he') ? 'he' : 'en';
+// Alert this many minutes before the destination (0 = off), and the trip we already alerted for.
+let alarmMinutes = 0;
+let alarmFiredTripId: string | null = null;
 let state: WidgetState = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
 
 const dataFile = () => path.join(app.getPath('userData'), 'current-trip.json');
@@ -99,6 +102,22 @@ function send() {
   updateTrayTitle();
 }
 
+/** Fire the "almost there" alert once, when within the chosen number of minutes of the destination. */
+function maybeAlarm(trip: Trip, destinationEta: number, now: number) {
+  if (alarmMinutes <= 0 || trip.id === alarmFiredTripId) return;
+  const minsLeft = (destinationEta - now) / 60_000;
+  if (minsLeft <= 0 || minsLeft > alarmMinutes) return;
+  alarmFiredTripId = trip.id;
+  if (!Notification.isSupported()) return;
+  const last = trip.legs[trip.legs.length - 1].stops.at(-1)!;
+  const dest = stationName(last.stationId, last.name, lang);
+  const mins = Math.max(1, Math.round(minsLeft));
+  new Notification({
+    title: 'Rail Widget',
+    body: lang === 'he' ? `עוד כ-${mins} דק׳ מגיעים ל${dest}` : `About ${mins} min to ${dest}`,
+  }).show();
+}
+
 /** Show the countdown next to the menu bar icon (macOS) or in the tray icon's tooltip (Windows). */
 function setTrayText(text: string) {
   if (!tray) return;
@@ -114,6 +133,7 @@ function updateTrayTitle() {
   try {
     const now = Date.now();
     const p = estimatePosition(trip, now, state.realtime, state.thresholds);
+    maybeAlarm(trip, p.destinationEta, now);
     // Minutes to the passenger's next action (departure, getting off to change, next train, getting off).
     const a = nextAction(trip, p, state.realtime);
     if (a.kind === 'arrived') return setTrayText('');
@@ -371,6 +391,12 @@ ipcMain.handle('set-lang', async (_e, l: 'he' | 'en') => {
 ipcMain.handle('set-theme', async (_e, theme: 'classic' | 'glass') => {
   await writePrefs({ ...(await readPrefs()), theme });
 });
+ipcMain.handle('set-alarm', async (_e, minutes: number) => {
+  alarmMinutes = Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : 0;
+  alarmFiredTripId = null; // let it fire for the current trip under the new setting
+  await writePrefs({ ...(await readPrefs()), alarmMinutes });
+  updateTrayTitle();
+});
 ipcMain.handle('clear-trip', async () => {
   state = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
   await fs.rm(dataFile(), { force: true });
@@ -411,7 +437,9 @@ ipcMain.on('resize', (_e, height: number) => {
 app.whenReady().then(async () => {
   if (isMac) app.dock?.hide();
   await loadTrip();
-  lang = (await readPrefs()).lang ?? lang;
+  const startupPrefs = await readPrefs();
+  lang = startupPrefs.lang ?? lang;
+  alarmMinutes = startupPrefs.alarmMinutes ?? 0;
   await createWindow();
   createTray();
   if (process.env.RAIL_TEST === '1') (globalThis as Record<string, unknown>).__railWin = win;

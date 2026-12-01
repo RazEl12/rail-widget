@@ -72,6 +72,9 @@ export function demoBackend(): RailBackend {
     setTheme: async (theme) => {
       prefs = { ...prefs, theme };
     },
+    setAlarm: async (minutes) => {
+      prefs = { ...prefs, alarmMinutes: minutes };
+    },
     setMini: async (mini) => {
       prefs = { ...prefs, mini };
     },

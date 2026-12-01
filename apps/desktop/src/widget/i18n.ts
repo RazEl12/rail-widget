@@ -75,6 +75,10 @@ const he = {
   langToggleTitle: 'English',
   settings: 'הגדרות',
   goldenGate: 'סגנון Golden Gate',
+  alarm: 'התראה לפני הגעה',
+  alarmBefore: 'כמה דקות לפני',
+  minutesOpt: (m: number) => `${m} דק׳`,
+  alarmSet: (m: number) => `התראה ${m} דק׳ לפני ההגעה`,
 };
 
 type Dict = { [K in keyof typeof he]: (typeof he)[K] extends string ? string : (typeof he)[K] };
@@ -147,6 +151,10 @@ const en: Dict = {
   langToggleTitle: 'עברית',
   settings: 'Settings',
   goldenGate: 'Golden Gate style',
+  alarm: 'Alert before arrival',
+  alarmBefore: 'Minutes before',
+  minutesOpt: (m) => `${m} min`,
+  alarmSet: (m) => `Alert ${m} min before arrival`,
 };
 
 export const DICTS: Record<Lang, Dict> = { he, en };

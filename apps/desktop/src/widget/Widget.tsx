@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { compareRef, estimatePosition, type EstimateOptions, type Position, type Realtime, type StopRef, type Trip } from '@rail/core';
 import { stationName } from '@rail/data';
-import { IconClose, IconList, IconMinimize, IconPower, IconRoute, IconSettings } from './Icons';
+import { IconBell, IconClose, IconList, IconMinimize, IconPower, IconRoute, IconSettings } from './Icons';
 import { useLang, useT, type T } from './i18n';
 
 const MIN = 60_000;
@@ -87,6 +87,8 @@ export function Widget({
   checkedAt,
   theme,
   onTheme,
+  alarmMinutes,
+  onAlarm,
 }: {
   trip: Trip;
   realtime: Realtime;
@@ -100,6 +102,8 @@ export function Widget({
   checkedAt?: number | null;
   theme: 'classic' | 'glass';
   onTheme: (theme: 'classic' | 'glass') => void;
+  alarmMinutes: number;
+  onAlarm: (minutes: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -172,6 +176,22 @@ export function Widget({
             <span>{t.goldenGate}</span>
             <input type="checkbox" className="switch" checked={theme === 'glass'} onChange={(e) => onTheme(e.target.checked ? 'glass' : 'classic')} />
           </label>
+          <label className="srow">
+            <span>{t.alarm}</span>
+            <input type="checkbox" className="switch" checked={alarmMinutes > 0} onChange={(e) => onAlarm(e.target.checked ? 5 : 0)} />
+          </label>
+          {alarmMinutes > 0 && (
+            <label className="srow">
+              <span>{t.alarmBefore}</span>
+              <select className="sel" value={alarmMinutes} onChange={(e) => onAlarm(Number(e.target.value))}>
+                {[2, 5, 10, 15, 20].map((m) => (
+                  <option key={m} value={m}>
+                    {t.minutesOpt(m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
 
@@ -215,7 +235,10 @@ export function Widget({
         )}
         <div className="dest">
           <dt>{t.dest}</dt>
-          <dd className="st">{lastName}</dd>
+          <dd className="st">
+            {lastName}
+            {alarmMinutes > 0 && <IconBell size={12} title={t.alarmSet(alarmMinutes)} />}
+          </dd>
           <dd className="tm">{hhmm(p.destinationEta)}</dd>
         </div>
       </dl>
