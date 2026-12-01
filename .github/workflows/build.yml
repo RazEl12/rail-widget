@@ -1,11 +1,12 @@
 # Builds the apps: macOS (DMG + ZIP, Apple silicon and Intel) and Windows (installer .exe).
-# Run it by hand from the Actions tab ("Run workflow"), or push / create a tag like v0.2.0 to also
-# attach the files to a GitHub Release.
-# Files are attached only after BOTH the macOS and the Windows builds succeed, so a release never
-# ends up with some downloads missing. To (re)build the files of an existing release, run it by hand
-# and fill in "release_tag" (e.g. v0.2.2): that tag is built and its release gets the files.
-# To try a version before everyone gets it, create its release on GitHub as a pre-release: the files
-# are attached and it stays a pre-release until you untick that.
+# Run it by hand from the Actions tab ("Run workflow"), or push / create a tag like v0.2.0.
+#
+# Each platform uploads its own files to the release as soon as it finishes, on its own — Windows does
+# not wait for macOS (whose runners are often slow to start). So if macOS fails, the release still gets
+# the Windows files; re-run just the macOS job from the Actions tab to add the Mac downloads later.
+# Create the release on GitHub first (as a pre-release if you want to try it before everyone); the build
+# then uploads the files to it and leaves the pre-release flag as you set it.
+# To (re)build an existing release's files, run it by hand and fill in "release_tag" (e.g. v0.2.6).
 # The apps are not signed by Apple / Microsoft: see the README for the first-launch steps.
 name: Build app
 
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Existing tag to build and attach to its release (e.g. v0.2.2). Leave empty for a test build.'
+        description: 'Existing tag to build and attach to its release (e.g. v0.2.6). Leave empty for a test build.'
         required: false
         default: ''
   push:
@@ -23,7 +24,7 @@ permissions:
   contents: write
 
 env:
-  # The tag whose release gets the files ('' = build only, no release).
+  # The tag whose release gets the files ('' = build only, no upload).
   RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
 
 jobs:
@@ -83,51 +84,43 @@ jobs:
           for dmg in apps/desktop/release/Rail-Widget-*.dmg; do hdiutil verify "$dmg"; done
           lipo -archs "apps/desktop/release/mac-arm64/Rail Widget.app/Contents/MacOS/Rail Widget" | grep -qx arm64
           lipo -archs "apps/desktop/release/mac/Rail Widget.app/Contents/MacOS/Rail Widget" | grep -qx x86_64
+      - name: Check the Windows files
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # latest.yml is what electron-updater reads to find a new version.
+          for f in Rail-Widget.exe latest.yml Rail-Widget.exe.blockmap; do
+            test -s "apps/desktop/release/$f" || { echo "::error::missing $f"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: rail-widget-${{ runner.os }}
           path: ${{ matrix.files }}
           if-no-files-found: error
 
-  # Runs only if every build above succeeded.
-  release:
-    needs: build
-    if: needs.build.result == 'success' && (github.event_name == 'push' || inputs.release_tag != '')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: files
-          merge-multiple: true
-      - name: Check that every download is there
-        run: |
-          ls -l files
-          # latest.yml is what electron-updater reads to find a new Windows version.
-          for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip Rail-Widget.exe latest.yml; do
-            test -s "files/$f" || { echo "::error::missing $f"; exit 1; }
-          done
-      # A release made as a pre-release on GitHub stays one (the README's "latest" links skip it), so
-      # it can be tried before everyone gets it. Untick "pre-release" on GitHub to publish it.
-      - name: Is the release a pre-release?
-        id: existing
+      # Upload this platform's files to the release on its own, as soon as it is built.
+      # --clobber replaces same-named assets, so re-running a job just refreshes its files.
+      - name: Attach the macOS files to the release
+        if: runner.os == 'macOS' && env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=$(gh api "repos/${{ github.repository }}/releases/tags/$RELEASE_TAG" --jq .prerelease 2>/dev/null || echo false)
-          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
-          echo "pre-release: $pre"
-      - name: Attach to the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          prerelease: ${{ steps.existing.outputs.prerelease == 'true' }}
-          fail_on_unmatched_files: true
-          files: |
-            files/Rail-Widget-arm64.dmg
-            files/Rail-Widget-x64.dmg
-            files/Rail-Widget-arm64.zip
-            files/Rail-Widget-x64.zip
-            files/Rail-Widget.exe
-            files/latest.yml
-            files/Rail-Widget.exe.blockmap
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --notes "Automated build."
+          gh release upload "$RELEASE_TAG" \
+            apps/desktop/release/Rail-Widget-arm64.dmg \
+            apps/desktop/release/Rail-Widget-x64.dmg \
+            apps/desktop/release/Rail-Widget-arm64.zip \
+            apps/desktop/release/Rail-Widget-x64.zip \
+            --clobber
+      - name: Attach the Windows files to the release
+        if: runner.os == 'Windows' && env.RELEASE_TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --notes "Automated build."
+          gh release upload "$RELEASE_TAG" \
+            apps/desktop/release/Rail-Widget.exe \
+            apps/desktop/release/latest.yml \
+            apps/desktop/release/Rail-Widget.exe.blockmap \
+            --clobber
