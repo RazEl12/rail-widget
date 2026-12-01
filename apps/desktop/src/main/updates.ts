@@ -60,6 +60,21 @@ function set(next: UpdateState, url?: string) {
   onChange?.();
 }
 
+/** Turn a GitHub release description into one short line fit for a notification. */
+function cleanNotes(body: string | undefined): string {
+  if (!body) return '';
+  const text = body
+    .replace(/\r/g, '')
+    .replace(/^#+\s*/gm, '') // markdown headings
+    .replace(/^[-*]\s*/gm, '• ') // bullets
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('  ')
+    .trim();
+  return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+}
+
 function notify(body: string, onClick?: () => void) {
   if (!Notification.isSupported()) return;
   const title = he() ? 'יש גרסה חדשה של Rail Widget' : 'A new version of Rail Widget is available';
@@ -87,6 +102,9 @@ function initWindows() {
 }
 
 function initMac() {
+  // Remember which version we already told the user about, so the notification shows once per
+  // version, not on every 6-hour check.
+  let notifiedVersion = '';
   const check = async () => {
     try {
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
@@ -94,11 +112,20 @@ function initMac() {
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { tag_name?: string; html_url?: string };
+      const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
       const latest = (data.tag_name ?? '').replace(/^v/, '');
       if (latest && isNewerVersion(latest, app.getVersion())) {
         set('available', data.html_url);
-        notify(he() ? 'לחצו להורדה' : 'Click to download it', openDownloadPage);
+        if (notifiedVersion !== latest) {
+          notifiedVersion = latest;
+          // The message is whatever you wrote in the GitHub release description — so you can tell
+          // people "recommended update" on the ones that matter. Falls back to a default if empty.
+          const notes = cleanNotes(data.body);
+          const body = notes
+            ? `${he() ? 'גרסה' : 'Version'} ${latest} — ${notes}`
+            : `${he() ? 'גרסה' : 'Version'} ${latest} ${he() ? 'זמינה. לחצו להורדה.' : 'is available. Click to download.'}`;
+          notify(body, openDownloadPage);
+        }
       }
     } catch (e) {
       log.error('[updates]', e);
