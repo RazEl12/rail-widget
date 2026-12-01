@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, screen, Tray } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import log from 'electron-log';
 import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
@@ -106,9 +107,14 @@ function send() {
 function maybeAlarm(trip: Trip, destinationEta: number, now: number) {
   if (alarmMinutes <= 0 || trip.id === alarmFiredTripId) return;
   const minsLeft = (destinationEta - now) / 60_000;
+  log.info(`[alarm] minsLeft=${minsLeft.toFixed(1)} threshold=${alarmMinutes} supported=${Notification.isSupported()}`);
   if (minsLeft <= 0 || minsLeft > alarmMinutes) return;
   alarmFiredTripId = trip.id;
-  if (!Notification.isSupported()) return;
+  if (!Notification.isSupported()) {
+    log.warn('[alarm] notifications not supported, cannot alert');
+    return;
+  }
+  log.info('[alarm] firing notification');
   const last = trip.legs[trip.legs.length - 1].stops.at(-1)!;
   const dest = stationName(last.stationId, last.name, lang);
   const mins = Math.max(1, Math.round(minsLeft));
@@ -435,6 +441,8 @@ ipcMain.on('resize', (_e, height: number) => {
 });
 
 app.whenReady().then(async () => {
+  // Windows shows toast notifications only for a known app id; harmless elsewhere.
+  app.setAppUserModelId('com.github.razel12.railwidget');
   if (isMac) app.dock?.hide();
   await loadTrip();
   const startupPrefs = await readPrefs();
