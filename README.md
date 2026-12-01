@@ -184,6 +184,13 @@ Ideas for later, not promises. Most of them push on the thing this app is really
 - [ ] GPS position between stations
 - [x] Windows (installer, tray, tested in CI)
 - [ ] Control from a phone
+- [ ] Optional caching server, with a server → API → local-cache fallback ([Roadmap](#roadmap))
+- [ ] Speed-based position between stations
+- [ ] Wi-Fi-based station detection (experimental)
+- [ ] Alert before your stop
+- [ ] Launch at login
+- [ ] Signed apps (Apple notarization, Windows signing)
+- [ ] Trips with more than one change
 
 Every push runs the [Test](../../actions/workflows/test.yml) workflow: unit tests, then the packaged desktop app on Windows and macOS, driven through the whole flow (pick stations, pick a train, all stops, minimize and drag, reopen), with screenshots of each step. On Windows it also installs the app with the real installer, runs the same test on the installed app and uninstalls it. Not covered: SmartScreen / Gatekeeper on first install, the tray icon on light and dark taskbars, and unplugging a monitor.
 
