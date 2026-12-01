@@ -1,13 +1,13 @@
 {
   "name": "@rail/desktop",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "type": "module",
   "main": "out/main.cjs",
   "scripts": {
     "dev": "vite",
     "build:renderer": "vite build",
-    "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --external:electron-updater --outdir=out --out-extension:.js=.cjs",
+    "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --external:electron-updater --external:electron-log --outdir=out --out-extension:.js=.cjs",
     "build": "npm run build:renderer && npm run build:main",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --mac dmg zip --arm64 --publish never && electron-builder --mac dmg zip --x64 --publish never",
@@ -108,6 +108,7 @@
   "author": "Raz Elezra",
   "license": "MIT",
   "dependencies": {
+    "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11"
   }
 }

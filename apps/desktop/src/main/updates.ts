@@ -11,6 +11,11 @@
 // the electron-updater path.
 
 import { app, Notification, shell } from 'electron';
+// Static imports so esbuild compiles them to require(), which (unlike a dynamic import())
+// can load from inside the packaged app.asar. A dynamic import() failed silently there,
+// so the Windows updater never ran.
+import { autoUpdater } from 'electron-updater';
+import log from 'electron-log';
 import { isNewerVersion } from '@rail/core';
 
 const REPO = 'RazElezra/rail-widget';
@@ -40,7 +45,7 @@ export function initUpdates(opts: { onChange: () => void; he: () => boolean }): 
 
 /** Windows: restart now and install the downloaded update. */
 export function installUpdate(): void {
-  if (!isMac) void import('electron-updater').then(({ autoUpdater }) => autoUpdater.quitAndInstall());
+  if (!isMac) autoUpdater.quitAndInstall();
 }
 
 /** macOS: open the release page so the user can download the new version. */
@@ -63,16 +68,20 @@ function notify(body: string, onClick?: () => void) {
   n.show();
 }
 
-async function initWindows() {
-  const { autoUpdater } = await import('electron-updater');
+function initWindows() {
+  autoUpdater.logger = log;
+  log.transports.file.level = 'info';
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', (info) => log.info('[updates] update available', info.version));
+  autoUpdater.on('update-not-available', () => log.info('[updates] no update'));
+  autoUpdater.on('download-progress', (p) => log.info(`[updates] downloading ${Math.round(p.percent)}%`));
   autoUpdater.on('update-downloaded', () => {
     set('downloaded');
     notify(he() ? 'תותקן בפעם הבאה שתצא מהאפליקציה' : 'It will install the next time you quit');
   });
-  autoUpdater.on('error', (e) => console.error('[updates]', e));
-  const check = () => autoUpdater.checkForUpdates().catch((e) => console.error('[updates]', e));
+  autoUpdater.on('error', (e) => log.error('[updates]', e));
+  const check = () => autoUpdater.checkForUpdates().catch((e) => log.error('[updates]', e));
   setTimeout(check, FIRST_CHECK_MS);
   setInterval(check, CHECK_EVERY_MS).unref();
 }
@@ -92,7 +101,7 @@ function initMac() {
         notify(he() ? 'לחצו להורדה' : 'Click to download it', openDownloadPage);
       }
     } catch (e) {
-      console.error('[updates]', e);
+      log.error('[updates]', e);
     }
   };
   setTimeout(check, FIRST_CHECK_MS);
