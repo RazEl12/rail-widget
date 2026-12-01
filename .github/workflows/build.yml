@@ -4,6 +4,8 @@
 # Files are attached only after BOTH the macOS and the Windows builds succeed, so a release never
 # ends up with some downloads missing. To (re)build the files of an existing release, run it by hand
 # and fill in "release_tag" (e.g. v0.2.2): that tag is built and its release gets the files.
+# To try a version before everyone gets it, create its release on GitHub as a pre-release: the files
+# are attached and it stays a pre-release until you untick that.
 # The apps are not signed by Apple / Microsoft: see the README for the first-launch steps.
 name: Build app
 
@@ -101,10 +103,21 @@ jobs:
           for f in Rail-Widget-arm64.dmg Rail-Widget-x64.dmg Rail-Widget-arm64.zip Rail-Widget-x64.zip Rail-Widget.exe; do
             test -s "files/$f" || { echo "::error::missing $f"; exit 1; }
           done
+      # A release made as a pre-release on GitHub stays one (the README's "latest" links skip it), so
+      # it can be tried before everyone gets it. Untick "pre-release" on GitHub to publish it.
+      - name: Is the release a pre-release?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=$(gh api "repos/${{ github.repository }}/releases/tags/$RELEASE_TAG" --jq .prerelease 2>/dev/null || echo false)
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "pre-release: $pre"
       - name: Attach to the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          prerelease: ${{ steps.existing.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
           files: |
             files/Rail-Widget-arm64.dmg
