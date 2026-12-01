@@ -18,6 +18,8 @@ Hebrew and English UI, switchable at any time. Free, open source, no account, no
 |:---:|:---:|:---:|
 | `Rail-Widget.exe` | `Rail-Widget-arm64.dmg` (M1 and later) | `Rail-Widget-x64.dmg` |
 
+On a Mac it needs macOS 13 (Ventura) or newer.
+
 These links always download the latest release. Not sure which Mac you have? Apple menu → *About This Mac* → *Chip* (Apple) or *Processor* (Intel).
 
 ## Quick start

@@ -11,7 +11,7 @@
 | [**⬇ Windows 10 / 11**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget.exe) | [**⬇ Mac עם שבב Apple**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget-arm64.dmg) | [**⬇ Mac עם Intel**](https://github.com/RazElezra/rail-widget/releases/latest/download/Rail-Widget-x64.dmg) |
 |:---:|:---:|:---:|
 
-לא בטוחים איזה Mac יש לכם? תפריט התפוח ← **אודות ה-Mac הזה**. אם כתוב **שבב** (M1, ‏M2 וכו'), זה Apple. אם כתוב **מעבד** Intel, זה Intel.
+לא בטוחים איזה Mac יש לכם? תפריט התפוח ← **אודות ה-Mac הזה**. אם כתוב **שבב** (M1, ‏M2 וכו'), זה Apple. אם כתוב **מעבד** Intel, זה Intel. ב-Mac צריך macOS 13 (Ventura) ומעלה.
 
 ## התקנה
 
