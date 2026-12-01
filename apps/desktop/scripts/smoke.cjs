@@ -123,6 +123,8 @@ async function flowTest(exe) {
   check(/\d/.test(await page.locator('.bubble').innerText()), 'minimized icon shows minutes');
 
   // Drag the minimized icon by its middle: the window moves, and it does not open.
+  // (Only "it moved" is checked: Playwright's synthetic mouse events get a screenX that follows the moving
+  // window in newer Electron, so the distance adds up. With a real mouse it moves exactly with the cursor.)
   const beforeDrag = (await win()).bounds;
   const box = await page.locator('.bubble').boundingBox();
   const cx = box.x + box.width / 2;

@@ -19,13 +19,13 @@
     "@rail/data": "0.1.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "electron": "33.4.11",
-    "electron-builder": "^25.1.8",
-    "esbuild": "^0.24.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "vite": "^5.4.11"
+    "vite": "^8.4.0"
   },
   "productName": "Rail Widget",
   "description": "Floating macOS widget that shows where your Israel Railways train is",
@@ -68,7 +68,7 @@
     "dmg": {
       "title": "Rail Widget"
     },
-    "electronVersion": "33.4.11",
+    "electronVersion": "45.5.0",
     "win": {
       "target": [
         {
