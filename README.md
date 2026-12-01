@@ -146,6 +146,25 @@ Found a bug, a wrong time, or missing a feature? [Open an issue](../../issues/ne
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works inside: data flow, search queries, the position engine, confidence levels, what is stored on disk (Hebrew).
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): tests, the browser demo, browser checks, screenshots, building the app, updating the station list (Hebrew).
 
+## Roadmap
+
+Ideas for later, not promises. Most of them push on the thing this app is really about: knowing where the train is when there is no signal.
+
+**Faster and more resilient data (an optional server).**
+- An optional backend of my own that caches Open Bus results, so a search answers faster and the volunteer-run [Open Bus](https://open-bus-stride-api.hasadna.org.il/docs) API carries less load.
+- A fallback chain: try my server first, fall back to the Open Bus API directly if it is down, and fall back to the local cache for the current trip if there is no network at all.
+- Opt-in and privacy-first: the app works fully without the server, and using it would be a clear choice, since a server would see which routes are requested.
+
+**Better position without a good signal.**
+- Speed/velocity estimation, to place the train between stations instead of only at stops.
+- *(Experimental, research)* Detect the current station from the Wi-Fi networks in range (stations have fairly stable access points). This would need a location permission and a database of each station's networks, and the matching would stay on the device.
+
+**Smaller things.**
+- A heads-up before your stop (a sound or a system notification).
+- Start automatically at login.
+- Proper code signing (Apple notarization, Windows signing) to drop the first-launch warnings.
+- Trips with more than one change.
+
 ## License
 
 [MIT](LICENSE): free to use, copy, change and share, including commercially, as long as the copyright notice stays with the code. No warranty.
