@@ -135,15 +135,34 @@ function updateTrayTitle() {
 const FULL_WIDTH = 300;
 const MINI_WIDTH = 76;
 
-/** Keep the window on a connected screen (monitors get unplugged, docks change, scaling changes). */
+/** Remember where the window is, for the next start. */
+function saveBounds() {
+  if (win) fs.writeFile(boundsFile(), JSON.stringify(win.getBounds())).catch(() => {});
+}
+
+/**
+ * Keep the whole window on a connected screen (monitors get unplugged, docks change, scaling changes,
+ * the widget opens wider than the small icon was). A window only partly on screen is moved fully onto it.
+ */
 function ensureOnScreen() {
   if (!win) return;
   const b = win.getBounds();
   const areas = screen.getAllDisplays().map((d) => d.workArea);
-  const visible = areas.some((a) => b.x + b.width - 30 > a.x && b.x + 30 < a.x + a.width && b.y + 20 > a.y && b.y + 20 < a.y + a.height);
-  if (visible) return;
-  const a = screen.getPrimaryDisplay().workArea;
-  setWinBounds({ x: a.x + a.width - b.width - 16, y: a.y + 16, width: b.width, height: b.height });
+  const touches = areas.some((a) => b.x + b.width > a.x && b.x < a.x + a.width && b.y + b.height > a.y && b.y < a.y + a.height);
+  let x: number;
+  let y: number;
+  if (!touches) {
+    const a = screen.getPrimaryDisplay().workArea;
+    x = a.x + a.width - b.width - 16;
+    y = a.y + 16;
+  } else {
+    const a = screen.getDisplayMatching(b).workArea;
+    x = Math.min(Math.max(b.x, a.x), a.x + a.width - b.width);
+    y = Math.min(Math.max(b.y, a.y), a.y + a.height - Math.min(b.height, a.height));
+  }
+  if (x === b.x && y === b.y) return;
+  setWinBounds({ x, y, width: b.width, height: b.height });
+  saveBounds();
 }
 
 /** Stay above other windows (re-applied after changes, which can reset it on Windows). */
@@ -177,7 +196,8 @@ async function createWindow() {
   win = new BrowserWindow({
     width,
     height,
-    x: saved?.x ?? area.x + area.width - width - 16,
+    // Keep the saved right edge: it may have been saved while the window had the other width.
+    x: saved ? saved.x + (saved.width || width) - width : area.x + area.width - width - 16,
     y: saved?.y ?? area.y + 16,
     frame: false,
     transparent: true,
@@ -199,9 +219,7 @@ async function createWindow() {
   if (!isWin) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   ensureOnScreen();
 
-  win.on('moved', () => {
-    if (win) fs.writeFile(boundsFile(), JSON.stringify(win.getBounds())).catch(() => {});
-  });
+  win.on('moved', saveBounds);
   win.on('show', keepOnTop);
   screen.on('display-removed', ensureOnScreen);
   screen.on('display-metrics-changed', ensureOnScreen);
@@ -331,6 +349,7 @@ function applyMini(mini: boolean) {
   }
   keepOnTop();
   ensureOnScreen();
+  saveBounds();
 }
 ipcMain.handle('set-mini', async (_e, mini: boolean) => {
   applyMini(mini);
@@ -365,7 +384,7 @@ ipcMain.on('drag-window', (_e, phase: 'start' | 'move' | 'end', dx: number, dy: 
   if (phase === 'end') {
     dragFrom = null;
     ensureOnScreen();
-    fs.writeFile(boundsFile(), JSON.stringify(win.getBounds())).catch(() => {});
+    saveBounds();
   }
 });
 ipcMain.on('resize', (_e, height: number) => {

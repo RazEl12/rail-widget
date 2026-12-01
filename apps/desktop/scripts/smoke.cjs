@@ -185,6 +185,36 @@ async function flowTest(exe) {
   await app.close();
 }
 
+/**
+ * The window opens fully on screen, even when its saved place is not: the small icon parked at the right
+ * edge and the app then started at full width (it opened half off the screen), or a screen that is gone.
+ */
+async function placementTest(exe) {
+  const cases = [
+    ['icon parked at the right edge', (a) => ({ x: a.x + a.width - 76 - 4, y: a.y + 120, width: 76, height: 76 })],
+    ['a screen that is gone', (a) => ({ x: a.x + a.width + 3000, y: a.y + 50, width: 300, height: 420 })],
+  ];
+  for (const [what, place] of cases) {
+    const ud = freshUserData('place');
+    // The work area of the main screen, from a first launch (one at a time: the same settings folder is locked).
+    const env = { ...process.env, RAIL_DEMO: '1', RAIL_TEST: '1', RAIL_USER_DATA: ud };
+    delete env.npm_lifecycle_event;
+    let app = await _electron.launch({ executablePath: exe, args: extraArgs(), env, timeout: 60_000 });
+    await app.firstWindow();
+    const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+    await app.close();
+    fs.writeFileSync(path.join(ud, 'window.json'), JSON.stringify(place(area)));
+    app = await _electron.launch({ executablePath: exe, args: extraArgs(), env, timeout: 60_000 });
+    const page = await app.firstWindow();
+    await page.waitForSelector('.card', { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    const b = await app.evaluate(() => globalThis.__railWin.getBounds());
+    const inside = b.x >= area.x && b.y >= area.y && b.x + b.width <= area.x + area.width;
+    check(inside, `window opens fully on screen: ${what} (window ${b.x},${b.y} ${b.width}x${b.height}, screen ${area.x},${area.y} ${area.width}x${area.height})`);
+    await app.close();
+  }
+}
+
 /** Launch the app from a middle process (like npm), kill that process, and expect the app to quit by itself. */
 async function parentDeathTest(exe) {
   const userData = freshUserData('parent');
@@ -239,6 +269,11 @@ async function parentDeathTest(exe) {
     await flowTest(exe);
   } catch (e) {
     check(false, `flow test crashed: ${e.message}`);
+  }
+  try {
+    await placementTest(exe);
+  } catch (e) {
+    check(false, `placement test crashed: ${e.message}`);
   }
   try {
     await parentDeathTest(exe);
