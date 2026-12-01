@@ -73,6 +73,8 @@ const he = {
   expand: 'פתח',
   langToggle: 'EN',
   langToggleTitle: 'English',
+  settings: 'הגדרות',
+  goldenGate: 'סגנון Golden Gate',
 };
 
 type Dict = { [K in keyof typeof he]: (typeof he)[K] extends string ? string : (typeof he)[K] };
@@ -143,6 +145,8 @@ const en: Dict = {
   expand: 'Open',
   langToggle: 'עב',
   langToggleTitle: 'עברית',
+  settings: 'Settings',
+  goldenGate: 'Golden Gate style',
 };
 
 export const DICTS: Record<Lang, Dict> = { he, en };

@@ -23,6 +23,7 @@ export function demoBackend(): RailBackend {
     favorites: [],
     ...(q.get('lang') === 'en' || q.get('lang') === 'he' ? { lang: q.get('lang') as 'he' | 'en' } : {}),
     ...(q.has('mini') ? { mini: true } : {}),
+    ...(q.get('theme') === 'glass' || q.get('theme') === 'classic' ? { theme: q.get('theme') as 'classic' | 'glass' } : {}),
   };
   const same = (a: Route, b: Route) => a.from === b.from && a.to === b.to;
 
@@ -67,6 +68,9 @@ export function demoBackend(): RailBackend {
     },
     setLang: async (lang) => {
       prefs = { ...prefs, lang };
+    },
+    setTheme: async (theme) => {
+      prefs = { ...prefs, theme };
     },
     setMini: async (mini) => {
       prefs = { ...prefs, mini };

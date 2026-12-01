@@ -18,6 +18,7 @@ export function App() {
   const [now, setNow] = useState(Date.now());
   const [lang, setLangState] = useState<Lang>(defaultLang());
   const [mini, setMiniState] = useState(false);
+  const [theme, setThemeState] = useState<'classic' | 'glass'>('classic');
   // Id of a trip just chosen in the picker, until the backend confirms it.
   const pending = useRef<string | null>(null);
 
@@ -36,6 +37,7 @@ export function App() {
     backend.prefs().then((p) => {
       if (p.lang) setLangState(p.lang);
       if (p.mini) setMiniState(true);
+      if (p.theme) setThemeState(p.theme);
     });
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
@@ -46,6 +48,11 @@ export function App() {
     document.documentElement.dir = DICTS[lang].dir;
     document.documentElement.lang = lang;
   }, [lang]);
+  // The Golden Gate look is a CSS skin switched on the root element.
+  useLayoutEffect(() => {
+    if (theme === 'glass') document.documentElement.dataset.skin = 'glass';
+    else delete document.documentElement.dataset.skin;
+  }, [theme]);
   const setMini = (m: boolean) => {
     setMiniState(m);
     void backend.setMini(m);
@@ -53,6 +60,10 @@ export function App() {
   const changeLang = (l: Lang) => {
     setLangState(l);
     void backend.setLang(l);
+  };
+  const changeTheme = (t: 'classic' | 'glass') => {
+    setThemeState(t);
+    void backend.setTheme(t);
   };
 
   // Keep the window exactly as tall as the card, whenever its size changes (also for changes inside a
@@ -111,6 +122,8 @@ export function App() {
       onQuit={() => backend.quit()}
       onMinimize={() => setMini(true)}
       checkedAt={state.checkedAt}
+      theme={theme}
+      onTheme={changeTheme}
     />
     </LangContext.Provider>
   );

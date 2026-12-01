@@ -368,6 +368,9 @@ ipcMain.handle('set-lang', async (_e, l: 'he' | 'en') => {
   buildTrayMenu();
   updateTrayTitle();
 });
+ipcMain.handle('set-theme', async (_e, theme: 'classic' | 'glass') => {
+  await writePrefs({ ...(await readPrefs()), theme });
+});
 ipcMain.handle('clear-trip', async () => {
   state = { trip: null, realtime: { delays: {}, fetchedAt: null }, thresholds };
   await fs.rm(dataFile(), { force: true });

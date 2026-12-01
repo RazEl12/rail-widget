@@ -24,6 +24,8 @@ export interface Prefs {
   lang?: 'he' | 'en';
   /** Shown as a small round train icon instead of the full widget. */
   mini?: boolean;
+  /** Look of the widget: the default macOS panel, or the translucent Golden Gate style. */
+  theme?: 'classic' | 'glass';
 }
 
 /** Everything the UI needs from the backend: Electron main (via preload) or the browser demo. */
@@ -41,6 +43,8 @@ export interface RailBackend {
   /** Add or remove a favorite route; returns the new prefs. */
   toggleFavorite(route: Route): Promise<Prefs>;
   setLang(lang: 'he' | 'en'): Promise<void>;
+  /** Remember the chosen look (classic / Golden Gate glass). */
+  setTheme(theme: 'classic' | 'glass'): Promise<void>;
   /** Shrink the window to the small train icon, or open it again. */
   setMini(mini: boolean): Promise<void>;
   /** Move the window by dragging (screen pixels since the drag started). Used by the minimized icon. */

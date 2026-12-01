@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { compareRef, estimatePosition, type EstimateOptions, type Position, type Realtime, type StopRef, type Trip } from '@rail/core';
 import { stationName } from '@rail/data';
-import { IconClose, IconList, IconMinimize, IconPower, IconRoute } from './Icons';
+import { IconClose, IconList, IconMinimize, IconPower, IconRoute, IconSettings } from './Icons';
 import { useLang, useT, type T } from './i18n';
 
 const MIN = 60_000;
@@ -85,6 +85,8 @@ export function Widget({
   onQuit,
   onMinimize,
   checkedAt,
+  theme,
+  onTheme,
 }: {
   trip: Trip;
   realtime: Realtime;
@@ -96,8 +98,11 @@ export function Widget({
   onQuit: () => void;
   onMinimize: () => void;
   checkedAt?: number | null;
+  theme: 'classic' | 'glass';
+  onTheme: (theme: 'classic' | 'glass') => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const t = useT();
   const lang = useLang();
   const hhmm = (ms: number) => new Date(ms).toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -149,6 +154,9 @@ export function Widget({
           {nm(first.stationId, first.name)} <span className="arrow">{t.dir === 'rtl' ? '←' : '→'}</span> {lastName}
         </span>
         <span className="nodrag tools">
+          <button className="icon" onClick={() => setShowSettings((s) => !s)} aria-pressed={showSettings} title={t.settings} aria-label={t.settings}>
+            <IconSettings />
+          </button>
           <button className="icon" onClick={onMinimize} title={t.minimize} aria-label={t.minimize}>
             <IconMinimize />
           </button>
@@ -157,6 +165,15 @@ export function Widget({
           </button>
         </span>
       </header>
+
+      {showSettings && (
+        <div className="settings nodrag">
+          <label className="srow">
+            <span>{t.goldenGate}</span>
+            <input type="checkbox" className="switch" checked={theme === 'glass'} onChange={(e) => onTheme(e.target.checked ? 'glass' : 'classic')} />
+          </label>
+        </div>
+      )}
 
       <div className="hero">
         {head.value && <span className={`big ${conf}`}>{head.value}</span>}
