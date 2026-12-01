@@ -8,6 +8,19 @@ export function isNewerVersion(a: string, b: string): boolean {
   return false;
 }
 
+/**
+ * Which part of the version changed, highest first. For an upgrade this is how big it is:
+ * 'major' (1.x.x), 'minor' (x.3.x), 'patch' (x.x.9), or 'none' if identical.
+ */
+export function versionBumpKind(from: string, to: string): 'major' | 'minor' | 'patch' | 'none' {
+  const f = parse(from);
+  const t = parse(to);
+  if (t[0] !== f[0]) return 'major';
+  if (t[1] !== f[1]) return 'minor';
+  if (t[2] !== f[2]) return 'patch';
+  return 'none';
+}
+
 /** "v1.2.3", "1.2", "1.2.3-beta" -> [1, 2, 3]; missing or non-numeric parts become 0. */
 function parse(v: string): [number, number, number] {
   const core = v.trim().replace(/^v/i, '').split(/[-+]/, 1)[0];

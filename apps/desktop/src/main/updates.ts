@@ -16,7 +16,7 @@ import { app, Notification, shell } from 'electron';
 // so the Windows updater never ran.
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
-import { isNewerVersion } from '@rail/core';
+import { isNewerVersion, versionBumpKind } from '@rail/core';
 
 const REPO = 'RazElezra/rail-widget';
 const DOWNLOAD_PAGE = `https://github.com/${REPO}/releases/latest`;
@@ -116,7 +116,11 @@ function initMac() {
       const latest = (data.tag_name ?? '').replace(/^v/, '');
       if (latest && isNewerVersion(latest, app.getVersion())) {
         set('available', data.html_url);
-        if (notifiedVersion !== latest) {
+        // A popup only for a significant release (minor or major bump, e.g. 0.3.0 or 1.0.0). A small
+        // patch (0.2.8 -> 0.2.9) stays quiet: the "Download" item is still in the tray menu, no popup.
+        const kind = versionBumpKind(app.getVersion(), latest);
+        const significant = kind === 'major' || kind === 'minor';
+        if (significant && notifiedVersion !== latest) {
           notifiedVersion = latest;
           // The message is whatever you wrote in the GitHub release description — so you can tell
           // people "recommended update" on the ones that matter. Falls back to a default if empty.
