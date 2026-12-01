@@ -121,6 +121,7 @@ function maybeAlarm(trip: Trip, destinationEta: number, now: number) {
   new Notification({
     title: 'Rail Widget',
     body: lang === 'he' ? `עוד כ-${mins} דק׳ מגיעים ל${dest}` : `About ${mins} min to ${dest}`,
+    silent: false,
   }).show();
 }
 
