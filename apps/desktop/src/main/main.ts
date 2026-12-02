@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, screen, T
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import log from 'electron-log';
-import { estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
+import { alarmEta, estimatePosition, nextAction, nextPollDelay, type Realtime, type Trip } from '@rail/core';
 import { FixtureSource, StrideSource, stationName, type StationInfo, type TripSource } from '@rail/data';
 import type { Prefs, Route, WidgetState } from '../shared';
 import { initUpdates, installUpdate, openDownloadPage, updateState } from './updates';
@@ -103,12 +103,15 @@ function send() {
   updateTrayTitle();
 }
 
-/** Fire the "almost there" alert once, when within the chosen number of minutes of the destination. */
-function maybeAlarm(trip: Trip, destinationEta: number, now: number) {
+/**
+ * Fire the "almost there" alert once, when `arrival` (see alarmEta) is within the chosen number of
+ * minutes. `shownArrival` is the estimate on screen: once that has passed too, the trip is over.
+ */
+function maybeAlarm(trip: Trip, arrival: number, shownArrival: number, now: number) {
   if (alarmMinutes <= 0 || trip.id === alarmFiredTripId) return;
-  const minsLeft = (destinationEta - now) / 60_000;
-  log.info(`[alarm] minsLeft=${minsLeft.toFixed(1)} threshold=${alarmMinutes} supported=${Notification.isSupported()}`);
-  if (minsLeft <= 0 || minsLeft > alarmMinutes) return;
+  const minsLeft = (arrival - now) / 60_000;
+  log.info(`[alarm] minsLeft=${minsLeft.toFixed(1)} shownMinsLeft=${((shownArrival - now) / 60_000).toFixed(1)} threshold=${alarmMinutes}`);
+  if (minsLeft > alarmMinutes || shownArrival <= now) return;
   alarmFiredTripId = trip.id;
   if (!Notification.isSupported()) {
     log.warn('[alarm] notifications not supported, cannot alert');
@@ -140,7 +143,8 @@ function updateTrayTitle() {
   try {
     const now = Date.now();
     const p = estimatePosition(trip, now, state.realtime, state.thresholds);
-    maybeAlarm(trip, p.destinationEta, now);
+    // With old data the alert assumes the train caught up, so it never comes too late.
+    maybeAlarm(trip, alarmEta(trip, p), p.destinationEta, now);
     // Minutes to the passenger's next action (departure, getting off to change, next train, getting off).
     const a = nextAction(trip, p, state.realtime);
     if (a.kind === 'arrived') return setTrayText('');
